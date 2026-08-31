@@ -1,0 +1,1 @@
+Почему выбрали Flutter, а не RN; почему PostgreSQL, а не MongoDB.

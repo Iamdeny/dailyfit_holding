@@ -1,0 +1,1 @@
+Кто за что отвечает (Responsible, Accountable, Consulted, Informed).
