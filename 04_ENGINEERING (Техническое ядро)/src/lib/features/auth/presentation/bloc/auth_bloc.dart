@@ -1,5 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../domain/auth_repository.dart';
+import '../../domain/auth_repository.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 
