@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/utils/responsive.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
@@ -14,6 +15,7 @@ import '../bloc/catalog_event.dart';
 import '../bloc/catalog_state.dart';
 import '../widgets/catalog_shimmer.dart';
 import '../widgets/food_details_sheet.dart';
+import '../widgets/smart_header.dart'; // <-- Убедись, что этот импорт есть
 import '../widgets/sticky_cart_bar.dart';
 import '../widgets/stories_bar.dart';
 
@@ -97,11 +99,14 @@ class CatalogPage extends StatelessWidget {
             }
 
             if (state is CatalogLoaded) {
+              final res = Responsive(context);
+
               return SingleChildScrollView(
-                padding: const EdgeInsets.all(16.0),
+                padding: EdgeInsets.all(res.padding(16.0)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    SmartHeader(),
                     const StoriesBar(),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -121,25 +126,18 @@ class CatalogPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final crossAxisCount =
-                            constraints.maxWidth > 600 ? 3 : 2;
-                        return GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: crossAxisCount,
-                            childAspectRatio: 0.75,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                          ),
-                          itemCount: state.items.length,
-                          itemBuilder: (context, index) {
-                            return _FoodCard(item: state.items[index]);
-                          },
-                        );
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: res.gridCrossAxisCount,
+                        childAspectRatio: res.gridAspectRatio,
+                        crossAxisSpacing: res.padding(12),
+                        mainAxisSpacing: res.padding(12),
+                      ),
+                      itemCount: state.items.length,
+                      itemBuilder: (context, index) {
+                        return _FoodCard(item: state.items[index]);
                       },
                     ),
                   ],
