@@ -1,3 +1,5 @@
+import '../../domain/models/food_item.dart';
+
 abstract class CatalogEvent {}
 
 class LoadCatalogRequested extends CatalogEvent {}

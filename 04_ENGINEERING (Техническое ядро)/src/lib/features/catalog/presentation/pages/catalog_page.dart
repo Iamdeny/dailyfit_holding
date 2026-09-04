@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/di/injection.dart';
+import '../../../cart/presentation/bloc/cart_bloc.dart';
+import '../../../cart/presentation/bloc/cart_event.dart';
+import '../../../cart/presentation/bloc/cart_state.dart';
+import '../../../cart/presentation/pages/cart_page.dart';
 import '../../domain/models/food_item.dart';
 import '../bloc/catalog_bloc.dart';
 import '../bloc/catalog_event.dart';
@@ -20,10 +24,43 @@ class CatalogPage extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.shopping_bag_outlined),
-              onPressed: () {
-                // TODO: Переход в корзину (cart)
+            BlocBuilder<CartBloc, CartState>(
+              bloc: getIt<CartBloc>(),
+              builder: (context, state) {
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.shopping_bag_outlined),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const CartPage()),
+                        );
+                      },
+                    ),
+                    if (state.totalQuantity > 0)
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.orangeAccent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '${state.totalQuantity}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
               },
             ),
           ],
@@ -174,7 +211,7 @@ class _FoodCard extends StatelessWidget {
                     ),
                     InkWell(
                       onTap: () {
-                        // TODO: Добавление в корзину
+                        getIt<CartBloc>().add(AddFoodToCart(item));
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text('${item.name} добавлен в корзину'),

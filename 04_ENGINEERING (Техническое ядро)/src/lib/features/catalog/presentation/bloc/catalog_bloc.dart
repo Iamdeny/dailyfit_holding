@@ -4,9 +4,9 @@ import 'catalog_event.dart';
 import 'catalog_state.dart';
 
 class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
-  final CatalogRepository _catalogRepository;
+  final CatalogRepository repository;
 
-  CatalogBloc(this._catalogRepository) : super(CatalogInitial()) {
+  CatalogBloc(this.repository) : super(CatalogInitial()) {
     on<LoadCatalogRequested>(_onLoadCatalog);
     on<FilterCatalogByCategoryRequested>(_onFilterByCategory);
   }
@@ -17,7 +17,7 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
   ) async {
     emit(CatalogLoading());
     try {
-      final items = await _catalogRepository.getFoodItems();
+      final items = await repository.getFoodItems();
       emit(CatalogLoaded(items: items));
     } catch (e) {
       emit(CatalogError(e.toString()));
@@ -30,7 +30,7 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
   ) async {
     emit(CatalogLoading());
     try {
-      final items = await _catalogRepository.getFoodItemsByCategory(event.category);
+      final items = await repository.getFoodItemsByCategory(event.category);
       emit(CatalogLoaded(items: items, selectedCategory: event.category));
     } catch (e) {
       emit(CatalogError(e.toString()));

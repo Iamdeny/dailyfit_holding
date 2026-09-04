@@ -13,7 +13,14 @@ class AuthRepositoryImpl implements AuthRepository {
     required String password,
   }) async {
     await Future.delayed(const Duration(seconds: 1));
-    return null; // Временный мок для успешной сборки
+    // Возвращаем фейкового пользователя для авторизации в режиме мока
+    return const User(
+      id: 'mock-user-id',
+      appMetadata: {},
+      userMetadata: {},
+      aud: 'authenticated',
+      createdAt: '',
+    );
   }
 
   @override
@@ -22,7 +29,13 @@ class AuthRepositoryImpl implements AuthRepository {
     required String password,
   }) async {
     await Future.delayed(const Duration(seconds: 1));
-    return null; // Временный мок для успешной сборки
+    return const User(
+      id: 'mock-user-id',
+      appMetadata: {},
+      userMetadata: {},
+      aud: 'authenticated',
+      createdAt: '',
+    );
   }
 
   @override
