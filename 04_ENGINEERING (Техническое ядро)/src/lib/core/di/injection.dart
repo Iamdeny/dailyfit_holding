@@ -6,6 +6,7 @@ import '../../features/catalog/data/catalog_repository_impl.dart';
 import '../../features/catalog/domain/catalog_repository.dart';
 import '../../features/catalog/presentation/bloc/catalog_bloc.dart';
 import '../../features/cart/presentation/bloc/cart_bloc.dart';
+import '../../features/orders/presentation/bloc/order_bloc.dart';
 
 final getIt = GetIt.instance;
 
@@ -20,4 +21,7 @@ Future<void> initDependencies() async {
 
   // Внутри initDependencies():
   getIt.registerLazySingleton<CartBloc>(() => CartBloc());
+
+  // Внутри initDependencies():
+  getIt.registerFactory<OrderBloc>(() => OrderBloc());
 }

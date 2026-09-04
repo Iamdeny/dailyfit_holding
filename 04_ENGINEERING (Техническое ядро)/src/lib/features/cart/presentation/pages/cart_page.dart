@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/di/injection.dart';
+import '../../../orders/presentation/pages/checkout_page.dart';
 import '../bloc/cart_bloc.dart';
 import '../bloc/cart_event.dart';
 import '../bloc/cart_state.dart';
@@ -161,9 +162,11 @@ class CartPage extends StatelessWidget {
                               foregroundColor: Colors.white,
                             ),
                             onPressed: () {
-                              // TODO: Оформление заказа (Orders)
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Переход к оформлению заказа')),
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const CheckoutPage(),
+                                ),
                               );
                             },
                             child: const Text(
