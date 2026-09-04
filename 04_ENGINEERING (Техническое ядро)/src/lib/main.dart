@@ -8,21 +8,21 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initDependencies();
 
-  runApp(const DailyFitApp());
+  runApp(const DailyFoodApp());
 }
 
-class DailyFitApp extends StatelessWidget {
-  const DailyFitApp({super.key});
+class DailyFoodApp extends StatelessWidget {
+  const DailyFoodApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<AuthBloc>(
       create: (context) => getIt<AuthBloc>(),
       child: MaterialApp(
-        title: 'DailyFit',
+        title: 'DailyFood',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.orangeAccent),
           useMaterial3: true,
         ),
         home: const LoginPage(),
