@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../catalog/presentation/pages/catalog_page.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -40,21 +41,7 @@ class _LoginPageState extends State<LoginPage> {
           }
 
           if (state is Authenticated) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text('Авторизован: ${state.user.email}'),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () {
-                      context.read<AuthBloc>().add(AuthSignOutRequested());
-                    },
-                    child: const Text('Выйти'),
-                  ),
-                ],
-              ),
-            );
+            return const CatalogPage();
           }
 
           return Center(

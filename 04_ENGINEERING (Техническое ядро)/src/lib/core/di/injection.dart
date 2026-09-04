@@ -1,31 +1,19 @@
 import 'package:get_it/get_it.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../features/auth/data/auth_remote_data_source.dart';
 import '../../features/auth/data/auth_repository_impl.dart';
 import '../../features/auth/domain/auth_repository.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/catalog/data/catalog_repository_impl.dart';
+import '../../features/catalog/domain/catalog_repository.dart';
+import '../../features/catalog/presentation/bloc/catalog_bloc.dart';
 
-final GetIt getIt = GetIt.instance;
+final getIt = GetIt.instance;
 
 Future<void> initDependencies() async {
-  // Инициализация Supabase
-  await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://placeholder.supabase.co'),
-    anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'placeholder-key'),
-  );
+  // Auth
+  getIt.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl());
+  getIt.registerFactory<AuthBloc>(() => AuthBloc(getIt<AuthRepository>()));
 
-  // Core Services
-  getIt.registerSingleton<SupabaseClient>(Supabase.instance.client);
-
-  // Auth Feature
-  getIt.registerLazySingleton<AuthRemoteDataSource>(
-    () => AuthRemoteDataSourceImpl(getIt<SupabaseClient>()),
-  );
-  getIt.registerLazySingleton<AuthRepository>(
-    () => AuthRepositoryImpl(getIt<AuthRemoteDataSource>()),
-  );
-  // ... в конце функции initDependencies():
-  getIt.registerFactory<AuthBloc>(
-  () => AuthBloc(getIt<AuthRepository>()),
-);
+  // Catalog
+  getIt.registerLazySingleton<CatalogRepository>(() => CatalogRepositoryImpl());
+  getIt.registerFactory<CatalogBloc>(() => CatalogBloc(getIt<CatalogRepository>()));
 }

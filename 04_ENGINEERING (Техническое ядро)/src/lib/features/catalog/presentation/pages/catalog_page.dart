@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/di/injection.dart';
+import '../../domain/models/food_item.dart';
+import '../bloc/catalog_bloc.dart';
+import '../bloc/catalog_event.dart';
+import '../bloc/catalog_state.dart';
+
+class CatalogPage extends StatelessWidget {
+  const CatalogPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider<CatalogBloc>(
+      create: (context) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'DailyFood Menu',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.shopping_bag_outlined),
+              onPressed: () {
+                // TODO: Переход в корзину (cart)
+              },
+            ),
+          ],
+        ),
+        body: BlocBuilder<CatalogBloc, CatalogState>(
+          builder: (context, state) {
+            if (state is CatalogLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            if (state is CatalogError) {
+              return Center(
+                child: Text(
+                  'Ошибка загрузки меню: ${state.message}',
+                  style: const TextStyle(color: Colors.red),
+                ),
+              );
+            }
+
+            if (state is CatalogLoaded) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Фильтр по категориям
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _buildCategoryChip(context, 'Все', state.selectedCategory == null),
+                          _buildCategoryChip(context, 'Пицца', state.selectedCategory == 'Пицца'),
+                          _buildCategoryChip(context, 'Бургеры', state.selectedCategory == 'Бургеры'),
+                          _buildCategoryChip(context, 'Боулы', state.selectedCategory == 'Боулы'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    // Сетка товаров
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final crossAxisCount = constraints.maxWidth > 600 ? 3 : 2;
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            childAspectRatio: 0.75,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                          ),
+                          itemCount: state.items.length,
+                          itemBuilder: (context, index) {
+                            return _FoodCard(item: state.items[index]);
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryChip(BuildContext context, String title, bool isSelected) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8.0),
+      child: ChoiceChip(
+        label: Text(title),
+        selected: isSelected,
+        onSelected: (selected) {
+          if (selected) {
+            if (title == 'Все') {
+              context.read<CatalogBloc>().add(LoadCatalogRequested());
+            } else {
+              context.read<CatalogBloc>().add(FilterCatalogByCategoryRequested(title));
+            }
+          }
+        },
+      ),
+    );
+  }
+}
+
+class _FoodCard extends StatelessWidget {
+  final FoodItem item;
+
+  const _FoodCard({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              child: Image.network(
+                item.imageUrl,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  color: Colors.grey.shade200,
+                  child: const Icon(Icons.fastfood, size: 40, color: Colors.grey),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(10.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  item.description,
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${item.price.toInt()} ₽',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Colors.orangeAccent,
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        // TODO: Добавление в корзину
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${item.name} добавлен в корзину'),
+                            duration: const Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.orangeAccent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.add, color: Colors.white, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

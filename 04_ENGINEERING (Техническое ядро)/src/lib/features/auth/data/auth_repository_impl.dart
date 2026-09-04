@@ -1,29 +1,32 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../domain/auth_repository.dart';
-import 'auth_remote_data_source.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
-  final AuthRemoteDataSource remoteDataSource;
-
-  AuthRepositoryImpl(this.remoteDataSource);
+  AuthRepositoryImpl();
 
   @override
-  Future<User?> signUp({required String email, required String password}) async {
-    final response = await remoteDataSource.signUpWithEmail(email: email, password: password);
-    return response.user;
+  User? get currentUser => null;
+
+  @override
+  Future<User?> signIn({
+    required String email,
+    required String password,
+  }) async {
+    await Future.delayed(const Duration(seconds: 1));
+    return null; // Временный мок для успешной сборки
   }
 
   @override
-  Future<User?> signIn({required String email, required String password}) async {
-    final response = await remoteDataSource.signInWithEmail(email: email, password: password);
-    return response.user;
+  Future<User?> signUp({
+    required String email,
+    required String password,
+  }) async {
+    await Future.delayed(const Duration(seconds: 1));
+    return null; // Временный мок для успешной сборки
   }
 
   @override
   Future<void> signOut() async {
-    await remoteDataSource.signOut();
+    await Future.delayed(const Duration(milliseconds: 500));
   }
-
-  @override
-  User? get currentUser => remoteDataSource.currentUser;
 }
