@@ -15,6 +15,7 @@ import '../bloc/catalog_state.dart';
 import '../widgets/catalog_shimmer.dart';
 import '../widgets/food_details_sheet.dart';
 import '../widgets/sticky_cart_bar.dart';
+import '../widgets/stories_bar.dart';
 
 class CatalogPage extends StatelessWidget {
   const CatalogPage({super.key});
@@ -101,6 +102,8 @@ class CatalogPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const StoriesBar(),
+                    const SizedBox(height: 12),
                     SizedBox(
                       height: 40,
                       child: ListView(
