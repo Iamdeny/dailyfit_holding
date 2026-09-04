@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/catalog_repository.dart';
 import 'catalog_event.dart';
 import 'catalog_state.dart';

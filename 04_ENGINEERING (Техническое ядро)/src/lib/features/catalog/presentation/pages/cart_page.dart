@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../../core/di/injection.dart';
 import '../bloc/cart_bloc.dart';
 import '../bloc/cart_event.dart';
@@ -36,7 +37,8 @@ class CartPage extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.shopping_bag_outlined, size: 80, color: Colors.grey.shade400),
+                    Icon(Icons.shopping_bag_outlined,
+                        size: 80, color: Colors.grey.shade400),
                     const SizedBox(height: 16),
                     const Text(
                       'Ваша корзина пуста',
@@ -69,7 +71,8 @@ class CartPage extends StatelessWidget {
                                 width: 60,
                                 height: 60,
                                 color: Colors.grey.shade200,
-                                child: const Icon(Icons.fastfood, color: Colors.grey),
+                                child: const Icon(Icons.fastfood,
+                                    color: Colors.grey),
                               ),
                             ),
                           ),
@@ -80,7 +83,8 @@ class CartPage extends StatelessWidget {
                               children: [
                                 Text(
                                   item.foodItem.name,
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
@@ -96,19 +100,22 @@ class CartPage extends StatelessWidget {
                                 icon: const Icon(Icons.remove_circle_outline),
                                 onPressed: () {
                                   context.read<CartBloc>().add(
-                                        UpdateQuantity(item.foodItem.id, item.quantity - 1),
+                                        UpdateQuantity(item.foodItem.id,
+                                            item.quantity - 1),
                                       );
                                 },
                               ),
                               Text(
                                 '${item.quantity}',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.add_circle_outline),
                                 onPressed: () {
                                   context.read<CartBloc>().add(
-                                        UpdateQuantity(item.foodItem.id, item.quantity + 1),
+                                        UpdateQuantity(item.foodItem.id,
+                                            item.quantity + 1),
                                       );
                                 },
                               ),
@@ -139,7 +146,8 @@ class CartPage extends StatelessWidget {
                           children: [
                             const Text(
                               'Итого к оплате:',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             Text(
                               '${state.totalAmount.toInt()} ₽',
@@ -163,12 +171,15 @@ class CartPage extends StatelessWidget {
                             onPressed: () {
                               // TODO: Оформление заказа (Orders)
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Переход к оформлению заказа')),
+                                const SnackBar(
+                                    content:
+                                        Text('Переход к оформлению заказа')),
                               );
                             },
                             child: const Text(
                               'Оформить заказ',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                           ),
                         ),

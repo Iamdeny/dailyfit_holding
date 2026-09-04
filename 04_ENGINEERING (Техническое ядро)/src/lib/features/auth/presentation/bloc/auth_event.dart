@@ -1,17 +1,20 @@
 abstract class AuthEvent {}
 
-class AuthSignInRequested extends AuthEvent {
+class SignInRequested extends AuthEvent {
   final String email;
   final String password;
-
-  AuthSignInRequested({required this.email, required this.password});
+  SignInRequested({required this.email, required this.password});
 }
 
-class AuthSignUpRequested extends AuthEvent {
+class SignUpRequested extends AuthEvent {
   final String email;
   final String password;
-
-  AuthSignUpRequested({required this.email, required this.password});
+  SignUpRequested({required this.email, required this.password});
 }
 
-class AuthSignOutRequested extends AuthEvent {}
+class SignOutRequested extends AuthEvent {}
+
+// Алиасы для обратной совместимости
+typedef AuthSignInRequested = SignInRequested;
+typedef AuthSignUpRequested = SignUpRequested;
+typedef AuthSignOutRequested = SignOutRequested;

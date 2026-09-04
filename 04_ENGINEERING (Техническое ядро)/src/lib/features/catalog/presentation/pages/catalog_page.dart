@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../../core/di/injection.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
 import '../../../cart/presentation/pages/cart_page.dart';
+import '../../../profile/presentation/pages/profile_page.dart';
 import '../../domain/models/food_item.dart';
 import '../bloc/catalog_bloc.dart';
 import '../bloc/catalog_event.dart';
@@ -24,6 +26,15 @@ class CatalogPage extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           actions: [
+            IconButton(
+              icon: const Icon(Icons.person_outline),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfilePage()),
+                );
+              },
+            ),
             BlocBuilder<CartBloc, CartState>(
               bloc: getIt<CartBloc>(),
               builder: (context, state) {
@@ -86,28 +97,32 @@ class CatalogPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Фильтр по категориям
                     SizedBox(
                       height: 40,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         children: [
-                          _buildCategoryChip(context, 'Все', state.selectedCategory == null),
-                          _buildCategoryChip(context, 'Пицца', state.selectedCategory == 'Пицца'),
-                          _buildCategoryChip(context, 'Бургеры', state.selectedCategory == 'Бургеры'),
-                          _buildCategoryChip(context, 'Боулы', state.selectedCategory == 'Боулы'),
+                          _buildCategoryChip(
+                              context, 'Все', state.selectedCategory == null),
+                          _buildCategoryChip(context, 'Пицца',
+                              state.selectedCategory == 'Пицца'),
+                          _buildCategoryChip(context, 'Бургеры',
+                              state.selectedCategory == 'Бургеры'),
+                          _buildCategoryChip(context, 'Боулы',
+                              state.selectedCategory == 'Боулы'),
                         ],
                       ),
                     ),
                     const SizedBox(height: 20),
-                    // Сетка товаров
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final crossAxisCount = constraints.maxWidth > 600 ? 3 : 2;
+                        final crossAxisCount =
+                            constraints.maxWidth > 600 ? 3 : 2;
                         return GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
                             childAspectRatio: 0.75,
                             crossAxisSpacing: 12,
@@ -132,7 +147,8 @@ class CatalogPage extends StatelessWidget {
     );
   }
 
-  Widget _buildCategoryChip(BuildContext context, String title, bool isSelected) {
+  Widget _buildCategoryChip(
+      BuildContext context, String title, bool isSelected) {
     return Padding(
       padding: const EdgeInsets.only(right: 8.0),
       child: ChoiceChip(
@@ -143,7 +159,9 @@ class CatalogPage extends StatelessWidget {
             if (title == 'Все') {
               context.read<CatalogBloc>().add(LoadCatalogRequested());
             } else {
-              context.read<CatalogBloc>().add(FilterCatalogByCategoryRequested(title));
+              context
+                  .read<CatalogBloc>()
+                  .add(FilterCatalogByCategoryRequested(title));
             }
           }
         },
@@ -167,14 +185,16 @@ class _FoodCard extends StatelessWidget {
         children: [
           Expanded(
             child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(12)),
               child: Image.network(
                 item.imageUrl,
                 width: double.infinity,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => Container(
                   color: Colors.grey.shade200,
-                  child: const Icon(Icons.fastfood, size: 40, color: Colors.grey),
+                  child:
+                      const Icon(Icons.fastfood, size: 40, color: Colors.grey),
                 ),
               ),
             ),
@@ -186,7 +206,8 @@ class _FoodCard extends StatelessWidget {
               children: [
                 Text(
                   item.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 14),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -225,7 +246,8 @@ class _FoodCard extends StatelessWidget {
                           color: Colors.orangeAccent,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(Icons.add, color: Colors.white, size: 16),
+                        child: const Icon(Icons.add,
+                            color: Colors.white, size: 16),
                       ),
                     ),
                   ],

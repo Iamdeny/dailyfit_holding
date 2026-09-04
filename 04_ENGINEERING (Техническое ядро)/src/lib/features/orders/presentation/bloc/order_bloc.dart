@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/models/order_model.dart';
 import 'order_event.dart';
 import 'order_state.dart';
@@ -14,8 +15,9 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
   ) async {
     emit(OrderLoading());
     try {
-      await Future.delayed(const Duration(seconds: 2)); // Имитация запроса к API
-      
+      await Future.delayed(
+          const Duration(seconds: 2)); // Имитация запроса к API
+
       final newOrder = OrderModel(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         items: event.items,

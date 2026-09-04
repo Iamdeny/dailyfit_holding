@@ -14,15 +14,18 @@ class _OnboardingPageState extends State<OnboardingPage> {
   final List<Map<String, String>> _steps = [
     {
       'title': 'Быстрая доставка еды',
-      'subtitle': 'Любимые блюда из ресторанов и готовые рационы прямо к вашей двери.',
+      'subtitle':
+          'Любимые блюда из ресторанов и готовые рационы прямо к вашей двери.',
     },
     {
       'title': 'Отслеживание заказа',
-      'subtitle': 'Следите за статусом приготовления и курьером в реальном времени.',
+      'subtitle':
+          'Следите за статусом приготовления и курьером в реальном времени.',
     },
     {
       'title': 'Готовы заказать?',
-      'subtitle': 'Войдите в профиль или зарегистрируйтесь для оформления первого заказа.',
+      'subtitle':
+          'Войдите в профиль или зарегистрируйтесь для оформления первого заказа.',
     },
   ];
 
@@ -38,7 +41,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 Expanded(
                   child: PageView.builder(
                     controller: _pageController,
-                    onPageChanged: (index) => setState(() => _currentIndex = index),
+                    onPageChanged: (index) =>
+                        setState(() => _currentIndex = index),
                     itemCount: _steps.length,
                     itemBuilder: (context, index) {
                       final step = _steps[index];
@@ -49,7 +53,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           children: [
                             Text(
                               step['title']!,
-                              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(
                                     fontWeight: FontWeight.bold,
                                   ),
                               textAlign: TextAlign.center,
@@ -98,7 +105,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                             Navigator.of(context).pop();
                           }
                         },
-                        child: Text(_currentIndex == _steps.length - 1 ? 'Старт' : 'Далее'),
+                        child: Text(_currentIndex == _steps.length - 1
+                            ? 'Старт'
+                            : 'Далее'),
                       ),
                     ],
                   ),

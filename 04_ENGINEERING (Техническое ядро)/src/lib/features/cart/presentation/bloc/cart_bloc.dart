@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/models/cart_item.dart';
 import 'cart_event.dart';
 import 'cart_state.dart';
@@ -13,7 +14,8 @@ class CartBloc extends Bloc<CartEvent, CartState> {
 
   void _onAddToCart(AddFoodToCart event, Emitter<CartState> emit) {
     final updatedItems = List<CartItem>.from(state.items);
-    final index = updatedItems.indexWhere((i) => i.foodItem.id == event.foodItem.id);
+    final index =
+        updatedItems.indexWhere((i) => i.foodItem.id == event.foodItem.id);
 
     if (index >= 0) {
       final existing = updatedItems[index];
@@ -26,7 +28,8 @@ class CartBloc extends Bloc<CartEvent, CartState> {
   }
 
   void _onRemoveFromCart(RemoveFoodFromCart event, Emitter<CartState> emit) {
-    final updatedItems = state.items.where((i) => i.foodItem.id != event.foodId).toList();
+    final updatedItems =
+        state.items.where((i) => i.foodItem.id != event.foodId).toList();
     emit(CartState(items: updatedItems));
   }
 
