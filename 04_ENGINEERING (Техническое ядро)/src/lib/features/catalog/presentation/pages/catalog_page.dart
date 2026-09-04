@@ -11,6 +11,8 @@ import '../../domain/models/food_item.dart';
 import '../bloc/catalog_bloc.dart';
 import '../bloc/catalog_event.dart';
 import '../bloc/catalog_state.dart';
+import '../widgets/catalog_shimmer.dart';
+import '../widgets/sticky_cart_bar.dart';
 
 class CatalogPage extends StatelessWidget {
   const CatalogPage({super.key});
@@ -79,7 +81,7 @@ class CatalogPage extends StatelessWidget {
         body: BlocBuilder<CatalogBloc, CatalogState>(
           builder: (context, state) {
             if (state is CatalogLoading) {
-              return const Center(child: CircularProgressIndicator());
+              return const CatalogShimmer();
             }
 
             if (state is CatalogError) {
@@ -143,6 +145,7 @@ class CatalogPage extends StatelessWidget {
             return const SizedBox.shrink();
           },
         ),
+        bottomNavigationBar: const StickyCartBar(),
       ),
     );
   }
