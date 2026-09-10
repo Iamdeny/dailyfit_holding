@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/di/injection.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/pages/login_page.dart';
@@ -73,7 +73,7 @@ class ProfilePage extends StatelessWidget {
                 icon: const Icon(Icons.exit_to_app),
                 label: const Text('Выйти из аккаунта'),
                 onPressed: () {
-                  getIt<AuthBloc>().add(SignOutRequested());
+                  context.read<AuthBloc>().add(SignOutRequested());
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (_) => const LoginPage()),

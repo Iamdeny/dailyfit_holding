@@ -1,10 +1,31 @@
 import 'package:flutter/material.dart';
 
-class OrderTrackingPage extends StatelessWidget {
+import '../../../../core/di/injection.dart';
+import '../../../../core/services/live_tracking_service.dart';
+
+class OrderTrackingPage extends StatefulWidget {
   const OrderTrackingPage({super.key});
 
   @override
+  State<OrderTrackingPage> createState() => _OrderTrackingPageState();
+}
+
+class _OrderTrackingPageState extends State<OrderTrackingPage> {
+  final _liveService = getIt<LiveTrackingService>();
+
+  @override
+  void initState() {
+    super.initState();
+    // При открытии экрана трекинга автоматически активируем Live Activity / Dynamic Island
+    if (!_liveService.isActive) {
+      _liveService.startLiveActivity(orderId: '4082');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final currentStep = _liveService.currentStep;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Заказ #4082',
@@ -35,18 +56,19 @@ class OrderTrackingPage extends StatelessWidget {
                         const Icon(Icons.bolt, color: Colors.white, size: 28),
                   ),
                   const SizedBox(width: 16),
-                  const Column(
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         'Приедем через ~15 мин',
                         style: TextStyle(
                             fontSize: 18, fontWeight: FontWeight.bold),
                       ),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
-                        'Собираем заказ на дарксторе',
-                        style: TextStyle(color: Colors.grey, fontSize: 13),
+                        currentStep.title,
+                        style:
+                            const TextStyle(color: Colors.grey, fontSize: 13),
                       ),
                     ],
                   ),
@@ -54,14 +76,62 @@ class OrderTrackingPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'Статус доставки',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Статус доставки',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade100,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.sensors, size: 14, color: Colors.green),
+                      SizedBox(width: 4),
+                      Text(
+                        'Live Island Active',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.green,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
-            _buildStatusStep('Заказ принят', '12:40', isCompleted: true),
-            _buildStatusStep('Собираем на дарксторе', '12:42', isCurrent: true),
-            _buildStatusStep('Курьер в пути', 'Ожидание', isLast: true),
+            _buildStatusStep(
+              DeliveryStatusStep.accepted.title,
+              DeliveryStatusStep.accepted.estimatedTime,
+              isCompleted: true,
+            ),
+            _buildStatusStep(
+              DeliveryStatusStep.assembling.title,
+              DeliveryStatusStep.assembling.estimatedTime,
+              isCurrent: currentStep == DeliveryStatusStep.assembling,
+              isCompleted:
+                  currentStep.index > DeliveryStatusStep.assembling.index,
+            ),
+            _buildStatusStep(
+              DeliveryStatusStep.delivering.title,
+              DeliveryStatusStep.delivering.estimatedTime,
+              isCurrent: currentStep == DeliveryStatusStep.delivering,
+              isCompleted:
+                  currentStep.index > DeliveryStatusStep.delivering.index,
+            ),
+            _buildStatusStep(
+              DeliveryStatusStep.delivered.title,
+              DeliveryStatusStep.delivered.estimatedTime,
+              isCurrent: currentStep == DeliveryStatusStep.delivered,
+              isLast: true,
+            ),
           ],
         ),
       ),

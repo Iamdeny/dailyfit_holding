@@ -32,40 +32,55 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return BlocProvider(
       create: (_) => getIt<OrderBloc>(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Оформление заказа')),
+        appBar: AppBar(
+          title: const Text('Оформление заказа'),
+        ),
         body: BlocConsumer<OrderBloc, OrderState>(
           listener: (context, state) {
             if (state is OrderSuccess) {
-              getIt<CartBloc>().add(ClearCart());
+              context.read<CartBloc>().add(
+                    ClearCart(),
+                  );
+
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                    content: Text('Заказ №${state.order.id} успешно создан!')),
+                  content: Text('Заказ №${state.order.id} успешно создан!'),
+                ),
               );
+
               Navigator.popUntil(context, (route) => route.isFirst);
             }
+
             if (state is OrderFailure) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                    content: Text(state.message), backgroundColor: Colors.red),
+                  content: Text(state.message),
+                  backgroundColor: Colors.red,
+                ),
               );
             }
           },
           builder: (context, state) {
             if (state is OrderLoading) {
-              return const Center(child: CircularProgressIndicator());
+              return const Center(
+                child: CircularProgressIndicator(),
+              );
             }
 
             return BlocBuilder<CartBloc, CartState>(
-              bloc: getIt<CartBloc>(),
               builder: (context, cartState) {
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(16.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Адрес доставки',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
+                      const Text(
+                        'Адрес доставки',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       TextField(
                         controller: _addressController,
@@ -75,29 +90,44 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      const Text('Способ оплаты',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      RadioListTile<PaymentMethod>(
-                        title: const Text('СБП (Система быстрых платежей)'),
-                        value: PaymentMethod.sbp,
-                        groupValue: _selectedPayment,
-                        onChanged: (val) =>
-                            setState(() => _selectedPayment = val!),
+                      const Text(
+                        'Способ оплаты',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
-                      RadioListTile<PaymentMethod>(
-                        title: const Text('Картой при получении'),
-                        value: PaymentMethod.card,
+                      RadioGroup<PaymentMethod>(
                         groupValue: _selectedPayment,
-                        onChanged: (val) =>
-                            setState(() => _selectedPayment = val!),
-                      ),
-                      RadioListTile<PaymentMethod>(
-                        title: const Text('Наличными'),
-                        value: PaymentMethod.cash,
-                        groupValue: _selectedPayment,
-                        onChanged: (val) =>
-                            setState(() => _selectedPayment = val!),
+                        onChanged: (PaymentMethod? value) {
+                          if (value != null) {
+                            setState(() {
+                              _selectedPayment = value;
+                            });
+                          }
+                        },
+                        child: const Column(
+                          children: [
+                            RadioListTile<PaymentMethod>(
+                              title: Text(
+                                'СБП (Система быстрых платежей)',
+                              ),
+                              value: PaymentMethod.sbp,
+                            ),
+                            RadioListTile<PaymentMethod>(
+                              title: Text(
+                                'Картой при получении',
+                              ),
+                              value: PaymentMethod.card,
+                            ),
+                            RadioListTile<PaymentMethod>(
+                              title: Text(
+                                'Наличными',
+                              ),
+                              value: PaymentMethod.cash,
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 24),
                       SizedBox(
@@ -105,27 +135,32 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         height: 48,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.orangeAccent,
-                              foregroundColor: Colors.white),
+                            backgroundColor: Colors.orangeAccent,
+                            foregroundColor: Colors.white,
+                          ),
                           onPressed: () {
                             if (_addressController.text.trim().isEmpty) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                    content: Text('Укажите адрес доставки')),
+                                  content: Text('Укажите адрес доставки'),
+                                ),
                               );
                               return;
                             }
+
                             context.read<OrderBloc>().add(
                                   CreateOrderRequested(
                                     items: cartState.items,
                                     totalAmount: cartState.totalAmount,
-                                    address: _addressController.text,
+                                    address: _addressController.text.trim(),
                                     paymentMethod: _selectedPayment,
                                   ),
                                 );
                           },
                           child: Text(
-                              'Оплатить ${cartState.totalAmount.toInt()} ₽'),
+                            'Оплатить '
+                            '${cartState.totalAmount.toInt()} ₽',
+                          ),
                         ),
                       ),
                     ],

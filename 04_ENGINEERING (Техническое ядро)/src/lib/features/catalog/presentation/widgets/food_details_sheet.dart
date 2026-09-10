@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/di/injection.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
@@ -10,7 +10,10 @@ import '../../domain/models/food_item.dart';
 class FoodDetailsSheet extends StatelessWidget {
   final FoodItem item;
 
-  const FoodDetailsSheet({super.key, required this.item});
+  const FoodDetailsSheet({
+    super.key,
+    required this.item,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,9 @@ class FoodDetailsSheet extends StatelessWidget {
         child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
           ),
           padding: EdgeInsets.all(res.padding(20.0)),
           child: Column(
@@ -49,8 +54,11 @@ class FoodDetailsSheet extends StatelessWidget {
                   errorBuilder: (_, __, ___) => Container(
                     height: res.isSmallPhone ? 150 : 200,
                     color: Colors.grey.shade200,
-                    child: const Icon(Icons.fastfood,
-                        size: 60, color: Colors.grey),
+                    child: const Icon(
+                      Icons.fastfood,
+                      size: 60,
+                      color: Colors.grey,
+                    ),
                   ),
                 ),
               ),
@@ -81,13 +89,17 @@ class FoodDetailsSheet extends StatelessWidget {
               Text(
                 item.description,
                 style: TextStyle(
-                    color: Colors.grey.shade700, fontSize: res.fontSize(14)),
+                  color: Colors.grey.shade700,
+                  fontSize: res.fontSize(14),
+                ),
               ),
               SizedBox(height: res.padding(20)),
               Text(
                 'Пищевая ценность на 100г',
                 style: TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: res.fontSize(14)),
+                  fontWeight: FontWeight.bold,
+                  fontSize: res.fontSize(14),
+                ),
               ),
               const SizedBox(height: 10),
               Row(
@@ -113,11 +125,18 @@ class FoodDetailsSheet extends StatelessWidget {
                   ),
                   onPressed: () {
                     HapticFeedback.mediumImpact();
-                    getIt<CartBloc>().add(AddFoodToCart(item));
+
+                    context.read<CartBloc>().add(
+                          AddFoodToCart(item),
+                        );
+
                     Navigator.pop(context);
+
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('${item.name} добавлен в корзину'),
+                        content: Text(
+                          '${item.name} добавлен в корзину',
+                        ),
                         duration: const Duration(seconds: 1),
                       ),
                     );
@@ -125,8 +144,9 @@ class FoodDetailsSheet extends StatelessWidget {
                   child: Text(
                     'Добавить в корзину',
                     style: TextStyle(
-                        fontSize: res.fontSize(16),
-                        fontWeight: FontWeight.bold),
+                      fontSize: res.fontSize(16),
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -137,7 +157,11 @@ class FoodDetailsSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildNutrientChip(String label, String value, Responsive res) {
+  Widget _buildNutrientChip(
+    String label,
+    String value,
+    Responsive res,
+  ) {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: res.padding(12),
@@ -152,11 +176,16 @@ class FoodDetailsSheet extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-                fontWeight: FontWeight.bold, fontSize: res.fontSize(14)),
+              fontWeight: FontWeight.bold,
+              fontSize: res.fontSize(14),
+            ),
           ),
           Text(
             label,
-            style: TextStyle(color: Colors.grey, fontSize: res.fontSize(11)),
+            style: TextStyle(
+              color: Colors.grey,
+              fontSize: res.fontSize(11),
+            ),
           ),
         ],
       ),

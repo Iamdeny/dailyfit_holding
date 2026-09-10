@@ -1,4 +1,4 @@
-name: dailyfit
+name: dailyfood
 description: A new Flutter project.
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -32,16 +32,18 @@ dependencies:
   flutter:
     sdk: flutter
 
-
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.2
   flutter_bloc: ^9.1.1
   get_it: ^9.2.1
   injectable: ^3.0.0
   supabase_flutter: ^2.17.2
   purchases_flutter: ^10.11.0
-  amplitude_flutter: ^4.7.1
+  
+  # Локальный патченный пакет вместо версии с pub.dev
+  amplitude_flutter:
+    path: packages/amplitude_flutter
+  geolocator: ^14.0.3
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

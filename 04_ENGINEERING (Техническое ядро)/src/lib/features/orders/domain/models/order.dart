@@ -1,4 +1,4 @@
-import 'package:dailyfit/features/catalog/domain/models/food_item.dart';
+import 'package:dailyfood/features/catalog/domain/models/food_item.dart';
 
 enum OrderStatus { created, preparing, inDelivery, delivered, cancelled }
 

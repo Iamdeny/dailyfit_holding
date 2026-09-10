@@ -1,29 +1,118 @@
+import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../core/network/api_client.dart';
 import '../../features/auth/data/auth_repository_impl.dart';
 import '../../features/auth/domain/auth_repository.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/cart/presentation/bloc/cart_bloc.dart';
 import '../../features/catalog/data/catalog_repository_impl.dart';
+import '../../features/catalog/data/datasources/catalog_remote_data_source.dart';
 import '../../features/catalog/domain/catalog_repository.dart';
+import '../../features/catalog/domain/usecases/get_catalog_by_category.dart';
+import '../../features/catalog/domain/usecases/load_catalog.dart';
 import '../../features/catalog/presentation/bloc/catalog_bloc.dart';
+import '../../features/dark_store/data/dark_store_repository.dart';
+import '../../features/dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../features/orders/presentation/bloc/order_bloc.dart';
+import '../services/live_tracking_service.dart';
+import '../services/location_service.dart';
 
 final getIt = GetIt.instance;
 
 Future<void> initDependencies() async {
+  // ---------------------------------------------------------------------------
+  // Core & Network
+  // ---------------------------------------------------------------------------
+  getIt.registerSingleton<ApiClient>(
+    ApiClient(
+      baseUrl:
+          'http://10.0.2.2:8080', // 10.0.2.2 для эмулятора Android (или local IP)
+      getDarkStoreId: () => 'ds_darkstore_123', // Временно мок контекста
+    ),
+  );
+
+  getIt.registerLazySingleton<Dio>(
+    () => getIt<ApiClient>().dio,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Data Sources
+  // ---------------------------------------------------------------------------
+  getIt.registerLazySingleton<CatalogRemoteDataSource>(
+    () => CatalogRemoteDataSourceImpl(getIt<Dio>()),
+  );
+
+  // ---------------------------------------------------------------------------
   // Auth
-  getIt.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl());
-  getIt.registerFactory<AuthBloc>(() => AuthBloc(getIt<AuthRepository>()));
+  // ---------------------------------------------------------------------------
+  getIt.registerLazySingleton<AuthRepository>(
+    () => AuthRepositoryImpl(),
+  );
 
+  getIt.registerFactory<AuthBloc>(
+    () => AuthBloc(getIt<AuthRepository>()),
+  );
+
+  // ---------------------------------------------------------------------------
   // Catalog
-  getIt.registerLazySingleton<CatalogRepository>(() => CatalogRepositoryImpl());
+  // ---------------------------------------------------------------------------
+  getIt.registerLazySingleton<CatalogRepository>(
+    () => CatalogRepositoryImpl(
+      remoteDataSource: getIt<CatalogRemoteDataSource>(),
+    ),
+  );
+
+  getIt.registerLazySingleton<LoadCatalog>(
+    () => LoadCatalog(getIt<CatalogRepository>()),
+  );
+
+  getIt.registerLazySingleton<GetCatalogByCategory>(
+    () => GetCatalogByCategory(getIt<CatalogRepository>()),
+  );
+
   getIt.registerFactory<CatalogBloc>(
-      () => CatalogBloc(getIt<CatalogRepository>()));
+    () => CatalogBloc(
+      loadCatalog: getIt<LoadCatalog>(),
+      getCatalogByCategory: getIt<GetCatalogByCategory>(),
+    ),
+  );
 
-  // Внутри initDependencies():
-  getIt.registerLazySingleton<CartBloc>(() => CartBloc());
+  // ---------------------------------------------------------------------------
+  // Cart
+  // ---------------------------------------------------------------------------
+  getIt.registerLazySingleton<CartBloc>(
+    () => CartBloc(),
+  );
 
-  // Внутри initDependencies():
-  getIt.registerFactory<OrderBloc>(() => OrderBloc());
+  // ---------------------------------------------------------------------------
+  // Orders
+  // ---------------------------------------------------------------------------
+  getIt.registerFactory<OrderBloc>(
+    () => OrderBloc(),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Services
+  // ---------------------------------------------------------------------------
+  getIt.registerLazySingleton<LiveTrackingService>(
+    () => LiveTrackingService(),
+  );
+
+  getIt.registerLazySingleton<LocationService>(
+    () => LocationService(),
+  );
+
+  getIt.registerLazySingleton<DarkStoreRepository>(
+    () => DarkStoreRepository(
+      baseUrl: 'http://10.0.2.2:8080',
+    ),
+  );
+
+  getIt.registerFactory<DarkStoreBloc>(
+    () => DarkStoreBloc(
+      locationService: getIt<LocationService>(),
+      repository: getIt<DarkStoreRepository>(),
+    ),
+  );
 }

@@ -15,7 +15,7 @@ import '../bloc/catalog_event.dart';
 import '../bloc/catalog_state.dart';
 import '../widgets/catalog_shimmer.dart';
 import '../widgets/food_details_sheet.dart';
-import '../widgets/smart_header.dart'; // <-- Убедись, что этот импорт есть
+import '../widgets/smart_header.dart';
 import '../widgets/sticky_cart_bar.dart';
 import '../widgets/stories_bar.dart';
 
@@ -25,7 +25,7 @@ class CatalogPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<CatalogBloc>(
-      create: (context) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
+      create: (_) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
@@ -38,12 +38,13 @@ class CatalogPage extends StatelessWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ProfilePage()),
+                  MaterialPageRoute(
+                    builder: (_) => const ProfilePage(),
+                  ),
                 );
               },
             ),
             BlocBuilder<CartBloc, CartState>(
-              bloc: getIt<CartBloc>(),
               builder: (context, state) {
                 return Stack(
                   alignment: Alignment.center,
@@ -53,7 +54,9 @@ class CatalogPage extends StatelessWidget {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const CartPage()),
+                          MaterialPageRoute(
+                            builder: (_) => const CartPage(),
+                          ),
                         );
                       },
                     ),
@@ -106,7 +109,7 @@ class CatalogPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SmartHeader(),
+                    const SmartHeader(),
                     const StoriesBar(),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -115,13 +118,25 @@ class CatalogPage extends StatelessWidget {
                         scrollDirection: Axis.horizontal,
                         children: [
                           _buildCategoryChip(
-                              context, 'Все', state.selectedCategory == null),
-                          _buildCategoryChip(context, 'Пицца',
-                              state.selectedCategory == 'Пицца'),
-                          _buildCategoryChip(context, 'Бургеры',
-                              state.selectedCategory == 'Бургеры'),
-                          _buildCategoryChip(context, 'Боулы',
-                              state.selectedCategory == 'Боулы'),
+                            context,
+                            'Все',
+                            state.selectedCategory == null,
+                          ),
+                          _buildCategoryChip(
+                            context,
+                            'Пицца',
+                            state.selectedCategory == 'Пицца',
+                          ),
+                          _buildCategoryChip(
+                            context,
+                            'Бургеры',
+                            state.selectedCategory == 'Бургеры',
+                          ),
+                          _buildCategoryChip(
+                            context,
+                            'Боулы',
+                            state.selectedCategory == 'Боулы',
+                          ),
                         ],
                       ),
                     ),
@@ -137,7 +152,9 @@ class CatalogPage extends StatelessWidget {
                       ),
                       itemCount: state.items.length,
                       itemBuilder: (context, index) {
-                        return _FoodCard(item: state.items[index]);
+                        return _FoodCard(
+                          item: state.items[index],
+                        );
                       },
                     ),
                   ],
@@ -154,21 +171,28 @@ class CatalogPage extends StatelessWidget {
   }
 
   Widget _buildCategoryChip(
-      BuildContext context, String title, bool isSelected) {
+    BuildContext context,
+    String title,
+    bool isSelected,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(right: 8.0),
       child: ChoiceChip(
         label: Text(title),
         selected: isSelected,
         onSelected: (selected) {
-          if (selected) {
-            if (title == 'Все') {
-              context.read<CatalogBloc>().add(LoadCatalogRequested());
-            } else {
-              context
-                  .read<CatalogBloc>()
-                  .add(FilterCatalogByCategoryRequested(title));
-            }
+          if (!selected) {
+            return;
+          }
+
+          if (title == 'Все') {
+            context.read<CatalogBloc>().add(
+                  LoadCatalogRequested(),
+                );
+          } else {
+            context.read<CatalogBloc>().add(
+                  FilterCatalogByCategoryRequested(title),
+                );
           }
         },
       ),
@@ -179,41 +203,54 @@ class CatalogPage extends StatelessWidget {
 class _FoodCard extends StatelessWidget {
   final FoodItem item;
 
-  const _FoodCard({required this.item});
+  const _FoodCard({
+    required this.item,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
+
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
           ),
           builder: (_) => FoodDetailsSheet(item: item),
         );
       },
       child: Card(
         elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(12)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(12),
+                ),
                 child: Image.network(
                   item.imageUrl,
                   width: double.infinity,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    color: Colors.grey.shade200,
-                    child: const Icon(Icons.fastfood,
-                        size: 40, color: Colors.grey),
-                  ),
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      color: Colors.grey.shade200,
+                      child: const Icon(
+                        Icons.fastfood,
+                        size: 40,
+                        color: Colors.grey,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -225,14 +262,19 @@ class _FoodCard extends StatelessWidget {
                   Text(
                     item.name,
                     style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 14),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     item.description,
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.grey.shade600,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -251,10 +293,16 @@ class _FoodCard extends StatelessWidget {
                       InkWell(
                         onTap: () {
                           HapticFeedback.mediumImpact();
-                          getIt<CartBloc>().add(AddFoodToCart(item));
+
+                          context.read<CartBloc>().add(
+                                AddFoodToCart(item),
+                              );
+
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('${item.name} добавлен в корзину'),
+                              content: Text(
+                                '${item.name} добавлен в корзину',
+                              ),
                               duration: const Duration(seconds: 1),
                             ),
                           );
@@ -265,8 +313,11 @@ class _FoodCard extends StatelessWidget {
                             color: Colors.orangeAccent,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(Icons.add,
-                              color: Colors.white, size: 16),
+                          child: const Icon(
+                            Icons.add,
+                            color: Colors.white,
+                            size: 16,
+                          ),
                         ),
                       ),
                     ],
