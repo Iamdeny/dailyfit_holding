@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../features/dark_store/data/dark_store_repository.dart';
 import '../../features/dark_store/presentation/bloc/dark_store_bloc.dart';
-import '../services/location_service.dart';
 import 'core/di/injection.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/cart/presentation/bloc/cart_bloc.dart';
+import 'features/dark_store/presentation/bloc/dark_store_event.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,11 +30,10 @@ class DailyFoodApp extends StatelessWidget {
           value: getIt<CartBloc>(),
         ),
         BlocProvider<DarkStoreBloc>(
-          create: (_) => getIt<DarkStoreBloc>()
-            ..add(
-              const ResolveDarkStoreRequested(),
-            ),
-        ),
+            create: (_) => getIt<DarkStoreBloc>()
+              ..add(
+                ResolveDarkStoreRequested(),
+              )),
       ],
       child: MaterialApp(
         title: 'DailyFood',
