@@ -1,0 +1,33 @@
+package domain
+
+type UserRole string
+
+const (
+	UserRoleCustomer UserRole = "customer"
+	UserRolePicker   UserRole = "picker"
+	UserRoleCourier  UserRole = "courier"
+	UserRoleAdmin    UserRole = "admin"
+)
+
+type User struct {
+	ID       string   `json:"id"`
+	Phone    string   `json:"phone"`
+	Role     UserRole `json:"role"`
+	IsActive bool     `json:"is_active"`
+}
+
+func (r UserRole) IsValid() bool {
+	switch r {
+	case UserRoleCustomer,
+		UserRolePicker,
+		UserRoleCourier,
+		UserRoleAdmin:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r UserRole) String() string {
+	return string(r)
+}

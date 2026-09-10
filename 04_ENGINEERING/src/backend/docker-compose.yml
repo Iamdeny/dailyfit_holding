@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgis/postgis:17-3.6-alpine
+    container_name: dailyfood-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dailyfood
+      POSTGRES_USER: dailyfood
+      POSTGRES_PASSWORD: dailyfood
+    ports:
+      - "5432:5432"
+    volumes:
+      - dailyfood_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  dailyfood_postgres_data:

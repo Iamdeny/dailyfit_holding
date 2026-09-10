@@ -1,0 +1,1693 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/orders/domain"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type PostgresRepository struct {
+	db *pgxpool.Pool
+}
+
+func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
+	return &PostgresRepository{
+		db: db,
+	}
+}
+
+type productSnapshot struct {
+	ID    string
+	Name  string
+	Price float64
+}
+
+// -------------------------------------------------------------
+// Create order
+// -------------------------------------------------------------
+
+// CreateOrder creates an order and reserves inventory atomically.
+func (r *PostgresRepository) CreateOrder(
+	ctx context.Context,
+	userID string,
+	darkStoreID string,
+	request domain.CreateOrderRequest,
+) (*domain.Order, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user id is required")
+	}
+
+	if darkStoreID == "" {
+		return nil, fmt.Errorf("dark store id is required")
+	}
+
+	if len(request.Items) == 0 {
+		return nil, fmt.Errorf(
+			"order must contain at least one item",
+		)
+	}
+
+	if request.IdempotencyKey == "" {
+		return nil, fmt.Errorf(
+			"idempotency_key is required",
+		)
+	}
+
+	items := append(
+		[]domain.OrderItem(nil),
+		request.Items...,
+	)
+
+	sort.Slice(
+		items,
+		func(i, j int) bool {
+			return items[i].ProductID < items[j].ProductID
+		},
+	)
+
+	tx, err := r.db.BeginTx(
+		ctx,
+		pgx.TxOptions{},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	// ---------------------------------------------------------
+	// Race-safe idempotency
+	// ---------------------------------------------------------
+
+	var orderID string
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		INSERT INTO orders (
+			user_id,
+			dark_store_id,
+			status,
+			delivery_address,
+			delivery_latitude,
+			delivery_longitude,
+			total_amount,
+			idempotency_key
+		)
+		VALUES (
+			$1,
+			$2,
+			'created',
+			$3,
+			$4,
+			$5,
+			0,
+			$6
+		)
+		ON CONFLICT (idempotency_key)
+		DO NOTHING
+		RETURNING id::text
+		`,
+		userID,
+		darkStoreID,
+		request.DeliveryAddress,
+		request.Latitude,
+		request.Longitude,
+		request.IdempotencyKey,
+	).Scan(&orderID)
+
+	// ---------------------------------------------------------
+	// Existing idempotent order
+	// ---------------------------------------------------------
+
+	if err == pgx.ErrNoRows {
+		var (
+			existingID     string
+			existingUserID string
+		)
+
+		err = tx.QueryRow(
+			ctx,
+			`
+			SELECT
+				id::text,
+				COALESCE(user_id::text, '')
+			FROM orders
+			WHERE idempotency_key = $1
+			`,
+			request.IdempotencyKey,
+		).Scan(
+			&existingID,
+			&existingUserID,
+		)
+
+		if err == pgx.ErrNoRows {
+			return nil, fmt.Errorf(
+				"idempotency conflict could not be resolved",
+			)
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		if existingUserID != userID {
+			return nil, fmt.Errorf(
+				"idempotency key already belongs to another user",
+			)
+		}
+
+		if err := tx.Rollback(ctx); err != nil &&
+			err != pgx.ErrTxClosed {
+			return nil, err
+		}
+
+		return r.getOrderByID(
+			ctx,
+			existingID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	// ---------------------------------------------------------
+	// order.created
+	// ---------------------------------------------------------
+
+	createdPayload, err := json.Marshal(
+		map[string]any{
+			"order_id":      orderID,
+			"user_id":       userID,
+			"dark_store_id": darkStoreID,
+			"status":        "created",
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := appendEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.created",
+		createdPayload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := appendOutboxEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.created",
+		createdPayload,
+	); err != nil {
+		return nil, err
+	}
+
+	// ---------------------------------------------------------
+	// Validate products and reserve inventory
+	// ---------------------------------------------------------
+
+	var totalAmount float64
+
+	for _, item := range items {
+		if item.ProductID == "" {
+			return nil, fmt.Errorf(
+				"product_id is required",
+			)
+		}
+
+		if item.Quantity <= 0 {
+			return nil, fmt.Errorf(
+				"invalid quantity for product %s",
+				item.ProductID,
+			)
+		}
+
+		var product productSnapshot
+
+		err = tx.QueryRow(
+			ctx,
+			`
+			SELECT
+				id::text,
+				name,
+				price::float8
+			FROM products
+			WHERE id = $1
+			  AND is_active = TRUE
+			`,
+			item.ProductID,
+		).Scan(
+			&product.ID,
+			&product.Name,
+			&product.Price,
+		)
+
+		if err == pgx.ErrNoRows {
+			return nil, fmt.Errorf(
+				"product %s not found",
+				item.ProductID,
+			)
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		commandTag, err := tx.Exec(
+			ctx,
+			`
+			UPDATE inventory
+			SET
+				reserved_quantity =
+					reserved_quantity + $3,
+				updated_at = NOW()
+			WHERE dark_store_id = $1
+			  AND product_id = $2
+			  AND quantity - reserved_quantity >= $3
+			`,
+			darkStoreID,
+			item.ProductID,
+			item.Quantity,
+		)
+
+		if err != nil {
+			return nil, err
+		}
+
+		if commandTag.RowsAffected() != 1 {
+			return nil, fmt.Errorf(
+				"insufficient stock for product %s",
+				item.ProductID,
+			)
+		}
+
+		itemTotal := product.Price * float64(item.Quantity)
+		totalAmount += itemTotal
+
+		_, err = tx.Exec(
+			ctx,
+			`
+			INSERT INTO order_items (
+				order_id,
+				product_id,
+				product_name,
+				quantity,
+				unit_price,
+				total_price
+			)
+			VALUES (
+				$1,
+				$2,
+				$3,
+				$4,
+				$5,
+				$6
+			)
+			`,
+			orderID,
+			product.ID,
+			product.Name,
+			item.Quantity,
+			product.Price,
+			itemTotal,
+		)
+
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// ---------------------------------------------------------
+	// Confirm order
+	// ---------------------------------------------------------
+
+	_, err = tx.Exec(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			status = 'confirmed',
+			total_amount = $2,
+			updated_at = NOW()
+		WHERE id = $1
+		`,
+		orderID,
+		totalAmount,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	// ---------------------------------------------------------
+	// order.confirmed
+	// ---------------------------------------------------------
+
+	confirmedPayload, err := json.Marshal(
+		map[string]any{
+			"order_id":      orderID,
+			"user_id":       userID,
+			"dark_store_id": darkStoreID,
+			"status":        "confirmed",
+			"total_amount":  totalAmount,
+			"delivery_lat":  request.Latitude,
+			"delivery_lon":  request.Longitude,
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := appendEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.confirmed",
+		confirmedPayload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := appendOutboxEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.confirmed",
+		confirmedPayload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return r.getOrderByID(
+		ctx,
+		orderID,
+	)
+}
+
+// -------------------------------------------------------------
+// Cancel order
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) CancelOrder(
+	ctx context.Context,
+	orderID string,
+	userID string,
+	actorRole domain.ActorRole,
+) (*domain.Order, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf(
+			"order id is required",
+		)
+	}
+
+	if userID == "" {
+		return nil, fmt.Errorf(
+			"user id is required",
+		)
+	}
+
+	if !actorRole.IsValid() {
+		return nil, fmt.Errorf(
+			"invalid actor role: %s",
+			actorRole,
+		)
+	}
+
+	if actorRole != domain.ActorRoleCustomer &&
+		actorRole != domain.ActorRoleAdmin {
+		return nil, fmt.Errorf(
+			"role %s cannot cancel orders through this endpoint",
+			actorRole,
+		)
+	}
+
+	tx, err := r.db.BeginTx(
+		ctx,
+		pgx.TxOptions{},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	var (
+		orderUserID string
+		status      string
+		darkStoreID string
+	)
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT
+			COALESCE(user_id::text, ''),
+			status,
+			dark_store_id::text
+		FROM orders
+		WHERE id = $1
+		FOR UPDATE
+		`,
+		orderID,
+	).Scan(
+		&orderUserID,
+		&status,
+		&darkStoreID,
+	)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s not found",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if actorRole == domain.ActorRoleCustomer &&
+		orderUserID != userID {
+		return nil, fmt.Errorf(
+			"forbidden: order %s does not belong to user",
+			orderID,
+		)
+	}
+
+	if status == "cancelled" {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+
+		return r.getOrderByID(
+			ctx,
+			orderID,
+		)
+	}
+
+	switch status {
+	case "created",
+		"confirmed",
+		"assembling",
+		"ready":
+		// Allowed.
+	default:
+		return nil, fmt.Errorf(
+			"order %s cannot be cancelled from status %s",
+			orderID,
+			status,
+		)
+	}
+
+	var itemCount int
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT COUNT(*)
+		FROM order_items
+		WHERE order_id = $1
+		`,
+		orderID,
+	).Scan(&itemCount)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if itemCount == 0 {
+		return nil, fmt.Errorf(
+			"order %s has no items",
+			orderID,
+		)
+	}
+
+	commandTag, err := tx.Exec(
+		ctx,
+		`
+		UPDATE inventory i
+		SET
+			reserved_quantity =
+				i.reserved_quantity - oi.quantity,
+			updated_at = NOW()
+		FROM order_items oi
+		WHERE oi.order_id = $1
+		  AND i.product_id = oi.product_id
+		  AND i.dark_store_id = $2
+		  AND i.reserved_quantity >= oi.quantity
+		`,
+		orderID,
+		darkStoreID,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if int(commandTag.RowsAffected()) != itemCount {
+		return nil, fmt.Errorf(
+			"failed to release inventory for order %s",
+			orderID,
+		)
+	}
+
+	_, err = tx.Exec(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			status = 'cancelled',
+			updated_at = NOW()
+		WHERE id = $1
+		`,
+		orderID,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	cancelPayload, err := json.Marshal(
+		map[string]any{
+			"order_id":      orderID,
+			"user_id":       orderUserID,
+			"actor_user_id": userID,
+			"actor_role":    actorRole.String(),
+			"dark_store_id": darkStoreID,
+			"status":        "cancelled",
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := appendEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.cancelled",
+		cancelPayload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := appendOutboxEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.cancelled",
+		cancelPayload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return r.getOrderByID(
+		ctx,
+		orderID,
+	)
+}
+
+// -------------------------------------------------------------
+// Assign picker
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) AssignPicker(
+	ctx context.Context,
+	orderID string,
+	pickerID string,
+) (*domain.Order, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf(
+			"order id is required",
+		)
+	}
+
+	if pickerID == "" {
+		return nil, fmt.Errorf(
+			"picker id is required",
+		)
+	}
+
+	tx, err := r.db.BeginTx(
+		ctx,
+		pgx.TxOptions{},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	var (
+		userRole    string
+		darkStoreID string
+	)
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT
+			role,
+			COALESCE(home_dark_store_id::text, '')
+		FROM users
+		WHERE id = $1
+		  AND is_active = TRUE
+		`,
+		pickerID,
+	).Scan(
+		&userRole,
+		&darkStoreID,
+	)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"picker not found",
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if userRole != "picker" {
+		return nil, fmt.Errorf(
+			"user %s is not a picker",
+			pickerID,
+		)
+	}
+
+	var orderDarkStoreID string
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT
+			dark_store_id::text
+		FROM orders
+		WHERE id = $1
+		FOR UPDATE
+		`,
+		orderID,
+	).Scan(&orderDarkStoreID)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s not found",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if darkStoreID == "" {
+		return nil, fmt.Errorf(
+			"picker %s is not assigned to a dark store",
+			pickerID,
+		)
+	}
+
+	if darkStoreID != orderDarkStoreID {
+		return nil, fmt.Errorf(
+			"picker is not assigned to dark store %s",
+			orderDarkStoreID,
+		)
+	}
+
+	var assignedID string
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			picker_id = $2,
+			updated_at = NOW()
+		WHERE id = $1
+		  AND status = 'confirmed'
+		  AND picker_id IS NULL
+		RETURNING id::text
+		`,
+		orderID,
+		pickerID,
+	).Scan(&assignedID)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s is not available for picker assignment",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	payload, err := json.Marshal(
+		map[string]any{
+			"order_id":      orderID,
+			"dark_store_id": orderDarkStoreID,
+			"picker_id":     pickerID,
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := appendEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.picker_assigned",
+		payload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := appendOutboxEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.picker_assigned",
+		payload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return r.getOrderByID(
+		ctx,
+		assignedID,
+	)
+}
+
+// -------------------------------------------------------------
+// Assign courier
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) AssignCourier(
+	ctx context.Context,
+	orderID string,
+	courierID string,
+) (*domain.Order, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf(
+			"order id is required",
+		)
+	}
+
+	if courierID == "" {
+		return nil, fmt.Errorf(
+			"courier id is required",
+		)
+	}
+
+	tx, err := r.db.BeginTx(
+		ctx,
+		pgx.TxOptions{},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	var (
+		userRole    string
+		darkStoreID string
+	)
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT
+			role,
+			COALESCE(home_dark_store_id::text, '')
+		FROM users
+		WHERE id = $1
+		  AND is_active = TRUE
+		`,
+		courierID,
+	).Scan(
+		&userRole,
+		&darkStoreID,
+	)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"courier not found",
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if userRole != "courier" {
+		return nil, fmt.Errorf(
+			"user %s is not a courier",
+			courierID,
+		)
+	}
+
+	var orderDarkStoreID string
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT
+			dark_store_id::text
+		FROM orders
+		WHERE id = $1
+		FOR UPDATE
+		`,
+		orderID,
+	).Scan(&orderDarkStoreID)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s not found",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if darkStoreID == "" {
+		return nil, fmt.Errorf(
+			"courier %s is not assigned to a dark store",
+			courierID,
+		)
+	}
+
+	if darkStoreID != orderDarkStoreID {
+		return nil, fmt.Errorf(
+			"courier is not assigned to dark store %s",
+			orderDarkStoreID,
+		)
+	}
+
+	var assignedID string
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			courier_id = $2,
+			updated_at = NOW()
+		WHERE id = $1
+		  AND status = 'ready'
+		  AND courier_id IS NULL
+		RETURNING id::text
+		`,
+		orderID,
+		courierID,
+	).Scan(&assignedID)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s is not available for courier assignment",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	payload, err := json.Marshal(
+		map[string]any{
+			"order_id":      orderID,
+			"dark_store_id": orderDarkStoreID,
+			"courier_id":    courierID,
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := appendEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.courier_assigned",
+		payload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := appendOutboxEvent(
+		ctx,
+		tx,
+		orderID,
+		"order.courier_assigned",
+		payload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return r.getOrderByID(
+		ctx,
+		assignedID,
+	)
+}
+
+// -------------------------------------------------------------
+// Events
+// -------------------------------------------------------------
+
+func appendEvent(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderID string,
+	eventType string,
+	payload []byte,
+) error {
+	_, err := tx.Exec(
+		ctx,
+		`
+		INSERT INTO order_events (
+			order_id,
+			event_type,
+			payload
+		)
+		VALUES (
+			$1,
+			$2,
+			$3::jsonb
+		)
+		`,
+		orderID,
+		eventType,
+		payload,
+	)
+
+	return err
+}
+
+func appendOutboxEvent(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderID string,
+	eventType string,
+	payload []byte,
+) error {
+	_, err := tx.Exec(
+		ctx,
+		`
+		INSERT INTO outbox_events (
+			aggregate_type,
+			aggregate_id,
+			event_type,
+			payload
+		)
+		VALUES (
+			'order',
+			$1,
+			$2,
+			$3::jsonb
+		)
+		`,
+		orderID,
+		eventType,
+		payload,
+	)
+
+	return err
+}
+
+// -------------------------------------------------------------
+// Get order - internal
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) getOrderByID(
+	ctx context.Context,
+	orderID string,
+) (*domain.Order, error) {
+	const orderQuery = `
+		SELECT
+			id::text,
+			COALESCE(user_id::text, ''),
+			dark_store_id::text,
+			status,
+			delivery_address,
+			delivery_latitude,
+			delivery_longitude,
+			total_amount::float8,
+			picker_id,
+			courier_id
+		FROM orders
+		WHERE id = $1
+	`
+
+	var order domain.Order
+
+	err := r.db.QueryRow(
+		ctx,
+		orderQuery,
+		orderID,
+	).Scan(
+		&order.ID,
+		&order.UserID,
+		&order.DarkStoreID,
+		&order.Status,
+		&order.DeliveryAddress,
+		&order.Latitude,
+		&order.Longitude,
+		&order.TotalAmount,
+		&order.PickerID,
+		&order.CourierID,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if err := r.loadOrderItems(
+		ctx,
+		&order,
+	); err != nil {
+		return nil, err
+	}
+
+	return &order, nil
+}
+
+// -------------------------------------------------------------
+// Get order
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) GetOrder(
+	ctx context.Context,
+	orderID string,
+	userID string,
+	actorRole domain.ActorRole,
+) (*domain.Order, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf(
+			"order id is required",
+		)
+	}
+
+	if userID == "" {
+		return nil, fmt.Errorf(
+			"user id is required",
+		)
+	}
+
+	if !actorRole.IsValid() {
+		return nil, fmt.Errorf(
+			"invalid actor role: %s",
+			actorRole,
+		)
+	}
+
+	const query = `
+		SELECT
+			o.id::text,
+			COALESCE(o.user_id::text, ''),
+			o.dark_store_id::text,
+			o.status,
+			o.delivery_address,
+			o.delivery_latitude,
+			o.delivery_longitude,
+			o.total_amount::float8,
+			o.picker_id,
+			o.courier_id
+		FROM orders o
+		WHERE o.id = $1
+		  AND (
+				$3 = 'admin'
+
+				OR (
+					$3 = 'customer'
+					AND o.user_id = $2
+				)
+
+				OR (
+					$3 = 'picker'
+					AND o.status IN (
+						'confirmed',
+						'assembling',
+						'ready'
+					)
+					AND (
+						o.picker_id = $2
+						OR o.picker_id IS NULL
+					)
+					AND EXISTS (
+						SELECT 1
+						FROM users u
+						WHERE u.id = $2
+						  AND u.role = 'picker'
+						  AND u.is_active = TRUE
+						  AND u.home_dark_store_id IS NOT NULL
+						  AND u.home_dark_store_id = o.dark_store_id
+					)
+				)
+
+				OR (
+					$3 = 'courier'
+					AND o.status IN (
+						'ready',
+						'courier_assigned',
+						'delivering'
+					)
+					AND (
+						o.courier_id = $2
+						OR o.courier_id IS NULL
+					)
+					AND EXISTS (
+						SELECT 1
+						FROM users u
+						WHERE u.id = $2
+						  AND u.role = 'courier'
+						  AND u.is_active = TRUE
+						  AND u.home_dark_store_id IS NOT NULL
+						  AND u.home_dark_store_id = o.dark_store_id
+					)
+				)
+		  )
+	`
+
+	var order domain.Order
+
+	err := r.db.QueryRow(
+		ctx,
+		query,
+		orderID,
+		userID,
+		actorRole.String(),
+	).Scan(
+		&order.ID,
+		&order.UserID,
+		&order.DarkStoreID,
+		&order.Status,
+		&order.DeliveryAddress,
+		&order.Latitude,
+		&order.Longitude,
+		&order.TotalAmount,
+		&order.PickerID,
+		&order.CourierID,
+	)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s not found",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if err := r.loadOrderItems(
+		ctx,
+		&order,
+	); err != nil {
+		return nil, err
+	}
+
+	return &order, nil
+}
+
+// -------------------------------------------------------------
+// List orders
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) ListOrders(
+	ctx context.Context,
+	userID string,
+	actorRole domain.ActorRole,
+	limit int,
+	offset int,
+) ([]*domain.Order, error) {
+	if userID == "" {
+		return nil, fmt.Errorf(
+			"user id is required",
+		)
+	}
+
+	if !actorRole.IsValid() {
+		return nil, fmt.Errorf(
+			"invalid actor role: %s",
+			actorRole,
+		)
+	}
+
+	if limit <= 0 {
+		limit = 20
+	}
+
+	if limit > 100 {
+		limit = 100
+	}
+
+	if offset < 0 {
+		offset = 0
+	}
+
+	const query = `
+		SELECT
+			o.id::text,
+			COALESCE(o.user_id::text, ''),
+			o.dark_store_id::text,
+			o.status,
+			o.delivery_address,
+			o.delivery_latitude,
+			o.delivery_longitude,
+			o.total_amount::float8,
+			o.picker_id,
+			o.courier_id
+		FROM orders o
+		WHERE
+			$1 = 'admin'
+
+			OR (
+				$1 = 'customer'
+				AND o.user_id = $2
+			)
+
+			OR (
+				$1 = 'picker'
+				AND o.status IN (
+					'confirmed',
+					'assembling',
+					'ready'
+				)
+				AND (
+					o.picker_id = $2
+					OR o.picker_id IS NULL
+				)
+				AND EXISTS (
+					SELECT 1
+					FROM users u
+					WHERE u.id = $2
+					  AND u.role = 'picker'
+					  AND u.is_active = TRUE
+					  AND u.home_dark_store_id IS NOT NULL
+					  AND u.home_dark_store_id = o.dark_store_id
+				)
+			)
+
+			OR (
+				$1 = 'courier'
+				AND o.status IN (
+					'ready',
+					'courier_assigned',
+					'delivering'
+				)
+				AND (
+					o.courier_id = $2
+					OR o.courier_id IS NULL
+				)
+				AND EXISTS (
+					SELECT 1
+					FROM users u
+					WHERE u.id = $2
+					  AND u.role = 'courier'
+					  AND u.is_active = TRUE
+					  AND u.home_dark_store_id IS NOT NULL
+					  AND u.home_dark_store_id = o.dark_store_id
+				)
+			)
+
+		ORDER BY o.created_at DESC
+		LIMIT $3
+		OFFSET $4
+	`
+
+	rows, err := r.db.Query(
+		ctx,
+		query,
+		actorRole.String(),
+		userID,
+		limit,
+		offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	orders := make(
+		[]*domain.Order,
+		0,
+	)
+
+	for rows.Next() {
+		var order domain.Order
+
+		if err := rows.Scan(
+			&order.ID,
+			&order.UserID,
+			&order.DarkStoreID,
+			&order.Status,
+			&order.DeliveryAddress,
+			&order.Latitude,
+			&order.Longitude,
+			&order.TotalAmount,
+			&order.PickerID,
+			&order.CourierID,
+		); err != nil {
+			return nil, err
+		}
+
+		if err := r.loadOrderItems(
+			ctx,
+			&order,
+		); err != nil {
+			return nil, err
+		}
+
+		orders = append(
+			orders,
+			&order,
+		)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return orders, nil
+}
+
+// -------------------------------------------------------------
+// Load order items
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) loadOrderItems(
+	ctx context.Context,
+	order *domain.Order,
+) error {
+	rows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			product_id::text,
+			quantity
+		FROM order_items
+		WHERE order_id = $1
+		ORDER BY created_at
+		`,
+		order.ID,
+	)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	order.Items = make(
+		[]domain.OrderItem,
+		0,
+	)
+
+	for rows.Next() {
+		var item domain.OrderItem
+
+		if err := rows.Scan(
+			&item.ProductID,
+			&item.Quantity,
+		); err != nil {
+			return err
+		}
+
+		order.Items = append(
+			order.Items,
+			item,
+		)
+	}
+
+	return rows.Err()
+}
+
+// -------------------------------------------------------------
+// Change order status
+// -------------------------------------------------------------
+
+func (r *PostgresRepository) ChangeStatus(
+	ctx context.Context,
+	orderID string,
+	targetStatus domain.OrderStatus,
+	userID string,
+	actorRole domain.ActorRole,
+) (*domain.Order, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf(
+			"order id is required",
+		)
+	}
+
+	if userID == "" {
+		return nil, fmt.Errorf(
+			"user id is required",
+		)
+	}
+
+	if !actorRole.IsValid() {
+		return nil, fmt.Errorf(
+			"invalid actor role: %s",
+			actorRole,
+		)
+	}
+
+	tx, err := r.db.BeginTx(
+		ctx,
+		pgx.TxOptions{},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	var (
+		currentStatus string
+		darkStoreID   string
+		pickerID      string
+		courierID     string
+	)
+
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT
+			status,
+			dark_store_id::text,
+			COALESCE(picker_id::text, ''),
+			COALESCE(courier_id::text, '')
+		FROM orders
+		WHERE id = $1
+		FOR UPDATE
+		`,
+		orderID,
+	).Scan(
+		&currentStatus,
+		&darkStoreID,
+		&pickerID,
+		&courierID,
+	)
+
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf(
+			"order %s not found",
+			orderID,
+		)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	// ---------------------------------------------------------
+	// Assignment ownership
+	// ---------------------------------------------------------
+
+	if actorRole == domain.ActorRolePicker &&
+		pickerID != "" &&
+		pickerID != userID {
+		return nil, fmt.Errorf(
+			"forbidden: order %s is assigned to another picker",
+			orderID,
+		)
+	}
+
+	if actorRole == domain.ActorRoleCourier &&
+		courierID != "" &&
+		courierID != userID {
+		return nil, fmt.Errorf(
+			"forbidden: order %s is assigned to another courier",
+			orderID,
+		)
+	}
+
+	// ---------------------------------------------------------
+	// Dark store ownership
+	// ---------------------------------------------------------
+
+	if actorRole == domain.ActorRolePicker ||
+		actorRole == domain.ActorRoleCourier {
+		var homeDarkStoreID string
+
+		err = tx.QueryRow(
+			ctx,
+			`
+			SELECT COALESCE(home_dark_store_id::text, '')
+			FROM users
+			WHERE id = $1
+			  AND is_active = TRUE
+			`,
+			userID,
+		).Scan(&homeDarkStoreID)
+
+		if err == pgx.ErrNoRows {
+			return nil, fmt.Errorf(
+				"forbidden: user %s not found or inactive",
+				userID,
+			)
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		if homeDarkStoreID == "" {
+			return nil, fmt.Errorf(
+				"forbidden: user %s is not assigned to a dark store",
+				userID,
+			)
+		}
+
+		if homeDarkStoreID != darkStoreID {
+			return nil, fmt.Errorf(
+				"forbidden: user %s is not assigned to dark store %s",
+				userID,
+				darkStoreID,
+			)
+		}
+	}
+
+	current := domain.OrderStatus(currentStatus)
+
+	if err := domain.ValidateRoleTransition(
+		actorRole,
+		current,
+		targetStatus,
+	); err != nil {
+		return nil, err
+	}
+
+	// ---------------------------------------------------------
+	// Update status
+	// ---------------------------------------------------------
+
+	_, err = tx.Exec(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			status = $2,
+			updated_at = NOW()
+		WHERE id = $1
+		`,
+		orderID,
+		targetStatus.String(),
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	// ---------------------------------------------------------
+	// Event
+	// ---------------------------------------------------------
+
+	payload, err := json.Marshal(
+		map[string]any{
+			"order_id":      orderID,
+			"dark_store_id": darkStoreID,
+			"from_status":   current.String(),
+			"to_status":     targetStatus.String(),
+			"actor_user_id": userID,
+			"actor_role":    actorRole.String(),
+			"picker_id":     pickerID,
+			"courier_id":    courierID,
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	eventType := "order." + targetStatus.String()
+
+	if err := appendEvent(
+		ctx,
+		tx,
+		orderID,
+		eventType,
+		payload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := appendOutboxEvent(
+		ctx,
+		tx,
+		orderID,
+		eventType,
+		payload,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return r.getOrderByID(
+		ctx,
+		orderID,
+	)
+}
