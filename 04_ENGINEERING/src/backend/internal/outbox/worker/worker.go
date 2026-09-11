@@ -234,6 +234,12 @@ func (w *Worker) processEvent(
 			event,
 		)
 
+	case "order.picker_assigned":
+		return w.handleOrderPickerAssigned(
+			ctx,
+			event,
+	)
+
 	case "order.courier_assigned":
 		return w.handleOrderCourierAssigned(
 			ctx,
@@ -308,6 +314,18 @@ func (w *Worker) handleOrderReady(
 ) error {
 	log.Printf(
 		"processing order.ready order_id=%s",
+		event.AggregateID,
+	)
+
+	return nil
+}
+
+func (w *Worker) handleOrderPickerAssigned(
+	ctx context.Context,
+	event repository.Event,
+) error {
+	log.Printf(
+		"processing order.picker_assigned order_id=%s",
 		event.AggregateID,
 	)
 
