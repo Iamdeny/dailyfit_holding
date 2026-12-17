@@ -1,8 +1,8 @@
-// lib/core/network/api_client.dart
 import 'package:dio/dio.dart';
 
 class ApiClient {
   late final Dio dio;
+  String? accessToken;
 
   ApiClient({required String baseUrl, String? Function()? getDarkStoreId}) {
     dio = Dio(
@@ -17,15 +17,16 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          // Прокидываем dark_store_id в заголовки всех запросов
           final darkStoreId = getDarkStoreId?.call();
           if (darkStoreId != null) {
             options.headers['X-DarkStore-ID'] = darkStoreId;
           }
+          if (accessToken != null && accessToken!.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $accessToken';
+          }
           return handler.next(options);
         },
         onError: (DioException error, handler) {
-          // Централизованная обработка системных ошибок (500, 401, timeout)
           return handler.next(error);
         },
       ),

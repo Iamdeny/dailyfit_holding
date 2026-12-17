@@ -45,6 +45,13 @@ func NewRouter(
 		authHandler.DevLogin,
 	)
 
+	// DEV REGISTER
+	r.Post(
+		"/api/v1/auth/dev/register",
+		authHandler.DevRegister,
+	)
+	// ---------------------------------------------------------
+
 	// ---------------------------------------------------------
 	// Public catalog
 	// ---------------------------------------------------------

@@ -12,9 +12,11 @@ const (
 type User struct {
 	ID       string   `json:"id"`
 	Phone    string   `json:"phone"`
+	Name     string   `json:"name"`
 	Role     UserRole `json:"role"`
 	IsActive bool     `json:"is_active"`
 }
+
 
 func (r UserRole) IsValid() bool {
 	switch r {

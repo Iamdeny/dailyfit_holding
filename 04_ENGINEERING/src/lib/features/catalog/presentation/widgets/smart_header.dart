@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
+import '../../../dark_store/presentation/bloc/dark_store_event.dart';
+import '../../../dark_store/presentation/bloc/dark_store_state.dart';
 import '../../../orders/presentation/pages/order_tracking_page.dart';
 
 class SmartHeader extends StatelessWidget {
@@ -21,33 +25,60 @@ class SmartHeader extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _getGreeting(),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey.shade600,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Row(
-                  children: [
-                    Icon(Icons.location_on,
-                        size: 16, color: Colors.orangeAccent),
-                    SizedBox(width: 4),
-                    Text(
-                      'Невский проспект, 15',
-                      style:
-                          TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _getGreeting(),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey.shade600,
+                      fontWeight: FontWeight.w500,
                     ),
-                    Icon(Icons.keyboard_arrow_down, size: 18),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 2),
+                  BlocBuilder<DarkStoreBloc, DarkStoreState>(
+                    builder: (context, state) {
+                      String addressText = 'Определение адреса...';
+                      if (state is DarkStoreLoaded) {
+                        addressText = state.darkStore.address;
+                      } else if (state is DarkStoreError) {
+                        addressText = 'Адрес не определён (нажмите)';
+                      }
+
+                      return InkWell(
+                        onTap: () {
+                          context
+                              .read<DarkStoreBloc>()
+                              .add(const ResolveDarkStoreRequested());
+                        },
+                        child: Row(
+                          children: [
+                            const Icon(Icons.location_on,
+                                size: 16, color: Colors.orangeAccent),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                addressText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const Icon(Icons.keyboard_arrow_down, size: 18),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             InkWell(
               borderRadius: BorderRadius.circular(20),
               onTap: () {

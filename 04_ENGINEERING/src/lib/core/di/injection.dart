@@ -27,7 +27,7 @@ Future<void> initDependencies() async {
   getIt.registerSingleton<ApiClient>(
     ApiClient(
       baseUrl:
-          'http://10.0.2.2:8080', // 10.0.2.2 для эмулятора Android (или local IP)
+          'http://127.0.0.1:8080', // 10.0.2.2 для эмулятора Android (или local IP)
       getDarkStoreId: () => 'ds_darkstore_123', // Временно мок контекста
     ),
   );
@@ -47,7 +47,7 @@ Future<void> initDependencies() async {
   // Auth
   // ---------------------------------------------------------------------------
   getIt.registerLazySingleton<AuthRepository>(
-    () => AuthRepositoryImpl(),
+    () => AuthRepositoryImpl(apiClient: getIt<ApiClient>()),
   );
 
   getIt.registerFactory<AuthBloc>(
@@ -87,9 +87,8 @@ Future<void> initDependencies() async {
 
   // ---------------------------------------------------------------------------
   // Orders
-  // ---------------------------------------------------------------------------
   getIt.registerFactory<OrderBloc>(
-    () => OrderBloc(),
+    () => OrderBloc(dio: getIt<Dio>()),
   );
 
   // ---------------------------------------------------------------------------
@@ -105,7 +104,7 @@ Future<void> initDependencies() async {
 
   getIt.registerLazySingleton<DarkStoreRepository>(
     () => DarkStoreRepository(
-      baseUrl: 'http://10.0.2.2:8080',
+      baseUrl: 'http://127.0.0.1:8080',
     ),
   );
 

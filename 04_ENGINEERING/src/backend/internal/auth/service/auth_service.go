@@ -10,10 +10,8 @@ import (
 )
 
 type Repository interface {
-	GetByPhone(
-		ctx context.Context,
-		phone string,
-	) (*domain.User, error)
+	GetByPhone(ctx context.Context, phone string) (*domain.User, error)
+	CreateCustomer(ctx context.Context, phone string, name string) (*domain.User, error)
 }
 
 type AuthService struct {
@@ -36,29 +34,54 @@ func (s *AuthService) DevLogin(
 	phone string,
 ) (string, *domain.User, error) {
 	if phone == "" {
-		return "", nil, fmt.Errorf(
-			"phone is required",
-		)
+		return "", nil, fmt.Errorf("phone is required")
 	}
 
-	user, err := s.repository.GetByPhone(
-		ctx,
-		phone,
-	)
+	user, err := s.repository.GetByPhone(ctx, phone)
 	if err != nil {
 		return "", nil, err
 	}
 
 	if user == nil {
-		return "", nil, fmt.Errorf(
-			"user not found",
-		)
+		return "", nil, fmt.Errorf("user not found")
 	}
 
 	if !user.IsActive {
-		return "", nil, fmt.Errorf(
-			"user is inactive",
-		)
+		return "", nil, fmt.Errorf("user is inactive")
+	}
+
+	token, err := s.jwtManager.GenerateAccessToken(
+		user.ID,
+		user.Role,
+		24*time.Hour,
+	)
+	if err != nil {
+		return "", nil, err
+	}
+
+	return token, user, nil
+}
+
+func (s *AuthService) DevRegister(
+	ctx context.Context,
+	phone string,
+	name string,
+) (string, *domain.User, error) {
+	if phone == "" {
+		return "", nil, fmt.Errorf("phone is required")
+	}
+
+	existing, err := s.repository.GetByPhone(ctx, phone)
+	if err != nil {
+		return "", nil, err
+	}
+	if existing != nil {
+		return "", nil, fmt.Errorf("user already exists")
+	}
+
+	user, err := s.repository.CreateCustomer(ctx, phone, name)
+	if err != nil {
+		return "", nil, err
 	}
 
 	token, err := s.jwtManager.GenerateAccessToken(
