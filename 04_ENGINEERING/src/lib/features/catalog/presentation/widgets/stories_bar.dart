@@ -48,12 +48,6 @@ class StoriesBar extends StatelessWidget {
             child: GestureDetector(
               onTap: () {
                 HapticFeedback.lightImpact();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Открыта история: ${story.title}'),
-                    duration: const Duration(seconds: 1),
-                  ),
-                );
               },
               child: Column(
                 children: [

@@ -297,15 +297,6 @@ class _FoodCard extends StatelessWidget {
                           context.read<CartBloc>().add(
                                 AddFoodToCart(item),
                               );
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${item.name} добавлен в корзину',
-                              ),
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
                         },
                         child: Container(
                           padding: const EdgeInsets.all(6),

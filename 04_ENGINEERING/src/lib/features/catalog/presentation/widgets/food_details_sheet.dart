@@ -131,15 +131,6 @@ class FoodDetailsSheet extends StatelessWidget {
                         );
 
                     Navigator.pop(context);
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          '${item.name} добавлен в корзину',
-                        ),
-                        duration: const Duration(seconds: 1),
-                      ),
-                    );
                   },
                   child: Text(
                     'Добавить в корзину',
