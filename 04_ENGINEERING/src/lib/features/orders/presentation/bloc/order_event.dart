@@ -8,11 +8,15 @@ class CreateOrderRequested extends OrderEvent {
   final double totalAmount;
   final String address;
   final PaymentMethod paymentMethod;
+  final double latitude;
+  final double longitude;
 
   CreateOrderRequested({
     required this.items,
     required this.totalAmount,
     required this.address,
     required this.paymentMethod,
+    required this.latitude,
+    required this.longitude,
   });
 }

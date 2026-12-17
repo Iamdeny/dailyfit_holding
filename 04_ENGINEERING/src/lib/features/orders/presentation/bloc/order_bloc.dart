@@ -33,11 +33,10 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       final orderResponse = await dio.post(
         '/api/v1/orders',
         data: {
-          'latitude': 62.0, // Подставьте ваши рабочие координаты даркстора
-          'longitude': 113.0,
-          'delivery_address': event.address.isNotEmpty
-              ? event.address
-              : 'Тестовый адрес доставки',
+          'latitude': event.latitude,
+          'longitude': event.longitude,
+          'delivery_address':
+              event.address.isNotEmpty ? event.address : 'Ваш адрес доставки',
           'idempotency_key': 'mobile-${DateTime.now().millisecondsSinceEpoch}',
           'items': itemsPayload,
         },

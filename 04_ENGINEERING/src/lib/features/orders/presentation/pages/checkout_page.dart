@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/services/location_service.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
@@ -20,11 +21,64 @@ class CheckoutPage extends StatefulWidget {
 class _CheckoutPageState extends State<CheckoutPage> {
   final _addressController = TextEditingController();
   PaymentMethod _selectedPayment = PaymentMethod.sbp;
+  bool _isResolvingLocation = false;
 
   @override
   void dispose() {
     _addressController.dispose();
     super.dispose();
+  }
+
+  Future<void> _submitOrder(
+    BuildContext context,
+    CartState cartState,
+  ) async {
+    final address = _addressController.text.trim();
+    if (address.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Укажите адрес доставки'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isResolvingLocation = true;
+    });
+
+    final orderBloc = context.read<OrderBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final position = await getIt<LocationService>().getCurrentPosition();
+
+      orderBloc.add(
+        CreateOrderRequested(
+          items: cartState.items,
+          totalAmount: cartState.totalAmount,
+          address: address,
+          paymentMethod: _selectedPayment,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Не удалось определить геопозицию: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isResolvingLocation = false;
+        });
+      }
+    }
   }
 
   @override
@@ -61,7 +115,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             }
           },
           builder: (context, state) {
-            if (state is OrderLoading) {
+            if (state is OrderLoading || _isResolvingLocation) {
               return const Center(
                 child: CircularProgressIndicator(),
               );
@@ -138,25 +192,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             backgroundColor: Colors.orangeAccent,
                             foregroundColor: Colors.white,
                           ),
-                          onPressed: () {
-                            if (_addressController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Укажите адрес доставки'),
-                                ),
-                              );
-                              return;
-                            }
-
-                            context.read<OrderBloc>().add(
-                                  CreateOrderRequested(
-                                    items: cartState.items,
-                                    totalAmount: cartState.totalAmount,
-                                    address: _addressController.text.trim(),
-                                    paymentMethod: _selectedPayment,
-                                  ),
-                                );
-                          },
+                          onPressed: () => _submitOrder(context, cartState),
                           child: Text(
                             'Оплатить '
                             '${cartState.totalAmount.toInt()} ₽',
