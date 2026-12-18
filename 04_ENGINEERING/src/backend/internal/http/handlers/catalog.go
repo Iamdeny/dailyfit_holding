@@ -4,9 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
-	"github.com/Iamdeny/dailyfit_holding/backend/internal/catalog/service"
+	authmiddleware "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/middleware"
 	darkstoreservice "github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/service"
+
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/catalog/domain"
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/catalog/service"
+	"github.com/go-chi/chi/v5"
 )
 
 type CatalogHandler struct {
@@ -24,95 +29,41 @@ func NewCatalogHandler(
 	}
 }
 
-func (h *CatalogHandler) GetProducts(
-	w http.ResponseWriter,
-	r *http.Request,
-) {
+func (h *CatalogHandler) GetProducts(w http.ResponseWriter, r *http.Request) {
 	latString := r.URL.Query().Get("lat")
 	lonString := r.URL.Query().Get("lon")
 	category := r.URL.Query().Get("category")
 
 	if latString == "" || lonString == "" {
-		http.Error(
-			w,
-			"lat and lon are required",
-			http.StatusBadRequest,
-		)
+		http.Error(w, "lat and lon are required", http.StatusBadRequest)
 		return
 	}
 
 	latitude, err := strconv.ParseFloat(latString, 64)
-	if err != nil {
-		http.Error(
-			w,
-			"invalid lat",
-			http.StatusBadRequest,
-		)
+	if err != nil || latitude < -90 || latitude > 90 {
+		http.Error(w, "invalid lat", http.StatusBadRequest)
 		return
 	}
 
 	longitude, err := strconv.ParseFloat(lonString, 64)
+	if err != nil || longitude < -180 || longitude > 180 {
+		http.Error(w, "invalid lon", http.StatusBadRequest)
+		return
+	}
+
+	darkStore, err := h.darkStoreService.FindNearest(r.Context(), latitude, longitude)
 	if err != nil {
-		http.Error(
-			w,
-			"invalid lon",
-			http.StatusBadRequest,
-		)
+		http.Error(w, "failed to resolve dark store", http.StatusInternalServerError)
 		return
 	}
-
-	if latitude < -90 || latitude > 90 {
-		http.Error(
-			w,
-			"lat must be between -90 and 90",
-			http.StatusBadRequest,
-		)
-		return
-	}
-
-	if longitude < -180 || longitude > 180 {
-		http.Error(
-			w,
-			"lon must be between -180 and 180",
-			http.StatusBadRequest,
-		)
-		return
-	}
-
-	darkStore, err := h.darkStoreService.FindNearest(
-		r.Context(),
-		latitude,
-		longitude,
-	)
-	if err != nil {
-		http.Error(
-			w,
-			"failed to resolve dark store",
-			http.StatusInternalServerError,
-		)
-		return
-	}
-
 	if darkStore == nil {
-		http.Error(
-			w,
-			"delivery unavailable",
-			http.StatusNotFound,
-		)
+		http.Error(w, "delivery unavailable", http.StatusNotFound)
 		return
 	}
 
-	products, err := h.catalogService.GetProducts(
-		r.Context(),
-		darkStore.ID,
-		category,
-	)
+	products, err := h.catalogService.GetProducts(r.Context(), darkStore.ID, category)
 	if err != nil {
-		http.Error(
-			w,
-			"failed to load catalog",
-			http.StatusInternalServerError,
-		)
+		http.Error(w, "failed to load catalog", http.StatusInternalServerError)
 		return
 	}
 
@@ -121,14 +72,102 @@ func (h *CatalogHandler) GetProducts(
 		Products:  products,
 	}
 
-	w.Header().Set(
-		"Content-Type",
-		"application/json",
-	)
+	writeJSON(w, http.StatusOK, response)
+}
 
-	w.WriteHeader(http.StatusOK)
+func (h *CatalogHandler) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	role, ok := authmiddleware.Role(r.Context())
+	if !ok || role.String() != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return false
+	}
+	return true
+}
 
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+func (h *CatalogHandler) ListAdminProducts(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
 		return
 	}
+
+	darkStoreID := r.URL.Query().Get("dark_store_id")
+	if darkStoreID == "" {
+		writeError(w, http.StatusBadRequest, "dark_store_id is required")
+		return
+	}
+
+	products, err := h.catalogService.GetAdminProducts(r.Context(), darkStoreID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load products")
+		return
+	}
+	writeJSON(w, http.StatusOK, products)
+}
+
+func (h *CatalogHandler) SetInventoryAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	darkStoreID := chi.URLParam(r, "id")
+	var req domain.UpdateInventoryRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if darkStoreID == "" || req.ProductID == "" || req.Quantity < 0 {
+		writeError(w, http.StatusBadRequest, "invalid inventory fields")
+		return
+	}
+
+	if err := h.catalogService.SetInventory(r.Context(), darkStoreID, req.ProductID, req.Quantity); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to update inventory")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+func (h *CatalogHandler) BulkSyncAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	var req domain.BulkSyncRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if len(req.Items) == 0 {
+		writeError(w, http.StatusBadRequest, "items are required")
+		return
+	}
+
+	count, err := h.catalogService.BulkSync(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "bulk sync failed: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"synced": count})
+}
+
+func (h *CatalogHandler) UpdateProductAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	productID := chi.URLParam(r, "id")
+	var req domain.UpdateProductRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if productID == "" || strings.TrimSpace(req.Name) == "" || req.Price < 0 {
+		writeError(w, http.StatusBadRequest, "invalid product fields")
+		return
+	}
+
+	if err := h.catalogService.UpdateProduct(r.Context(), productID, req); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to update product: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
