@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/orders/domain"
 )
@@ -61,17 +63,49 @@ type OrderService struct {
 	repo Repository
 }
 
-func NewOrderService(
-	repo Repository,
-) *OrderService {
-	return &OrderService{
-		repo: repo,
-	}
+func NewOrderService(repo Repository) *OrderService {
+	return &OrderService{repo: repo}
 }
 
-// ---------------------------------------------------------
-// Create order
-// ---------------------------------------------------------
+func (s *OrderService) wrapRepoError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	msg := strings.ToLower(err.Error())
+
+	switch {
+	case strings.Contains(msg, "not found"):
+		return fmt.Errorf("%w: %v", domain.ErrNotFound, err)
+
+	case strings.Contains(msg, "forbidden"),
+		strings.Contains(msg, "not assigned"),
+		strings.Contains(msg, "cannot cancel"),
+		strings.Contains(msg, "cannot perform transition"):
+		return fmt.Errorf("%w: %v", domain.ErrForbidden, err)
+
+	case strings.Contains(msg, "insufficient stock"),
+		strings.Contains(msg, "failed to release inventory"):
+		return fmt.Errorf("%w: %v", domain.ErrInsufficientStock, err)
+
+	case strings.Contains(msg, "invalid order transition"):
+		return fmt.Errorf("%w: %v", domain.ErrInvalidTransition, err)
+
+	case strings.Contains(msg, "not available"),
+		strings.Contains(msg, "already in status"),
+		strings.Contains(msg, "cannot be cancelled"):
+		return fmt.Errorf("%w: %v", domain.ErrConflict, err)
+
+	case strings.Contains(msg, "product"),
+		strings.Contains(msg, "idempotency_key"),
+		strings.Contains(msg, "invalid target order status"),
+		strings.Contains(msg, "invalid actor role"):
+		return fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
+
+	default:
+		return err
+	}
+}
 
 func (s *OrderService) CreateOrder(
 	ctx context.Context,
@@ -79,17 +113,9 @@ func (s *OrderService) CreateOrder(
 	darkStoreID string,
 	request domain.CreateOrderRequest,
 ) (*domain.Order, error) {
-	return s.repo.CreateOrder(
-		ctx,
-		userID,
-		darkStoreID,
-		request,
-	)
+	order, err := s.repo.CreateOrder(ctx, userID, darkStoreID, request)
+	return order, s.wrapRepoError(err)
 }
-
-// ---------------------------------------------------------
-// Cancel order
-// ---------------------------------------------------------
 
 func (s *OrderService) CancelOrder(
 	ctx context.Context,
@@ -97,17 +123,9 @@ func (s *OrderService) CancelOrder(
 	userID string,
 	actorRole domain.ActorRole,
 ) (*domain.Order, error) {
-	return s.repo.CancelOrder(
-		ctx,
-		orderID,
-		userID,
-		actorRole,
-	)
+	order, err := s.repo.CancelOrder(ctx, orderID, userID, actorRole)
+	return order, s.wrapRepoError(err)
 }
-
-// ---------------------------------------------------------
-// Change order status
-// ---------------------------------------------------------
 
 func (s *OrderService) ChangeStatus(
 	ctx context.Context,
@@ -116,18 +134,9 @@ func (s *OrderService) ChangeStatus(
 	userID string,
 	actorRole domain.ActorRole,
 ) (*domain.Order, error) {
-	return s.repo.ChangeStatus(
-		ctx,
-		orderID,
-		targetStatus,
-		userID,
-		actorRole,
-	)
+	order, err := s.repo.ChangeStatus(ctx, orderID, targetStatus, userID, actorRole)
+	return order, s.wrapRepoError(err)
 }
-
-// ---------------------------------------------------------
-// Get order
-// ---------------------------------------------------------
 
 func (s *OrderService) GetOrder(
 	ctx context.Context,
@@ -135,17 +144,9 @@ func (s *OrderService) GetOrder(
 	userID string,
 	actorRole domain.ActorRole,
 ) (*domain.Order, error) {
-	return s.repo.GetOrder(
-		ctx,
-		orderID,
-		userID,
-		actorRole,
-	)
+	order, err := s.repo.GetOrder(ctx, orderID, userID, actorRole)
+	return order, s.wrapRepoError(err)
 }
-
-// ---------------------------------------------------------
-// List orders
-// ---------------------------------------------------------
 
 func (s *OrderService) ListOrders(
 	ctx context.Context,
@@ -154,43 +155,24 @@ func (s *OrderService) ListOrders(
 	limit int,
 	offset int,
 ) ([]*domain.Order, error) {
-	return s.repo.ListOrders(
-		ctx,
-		userID,
-		actorRole,
-		limit,
-		offset,
-	)
+	orders, err := s.repo.ListOrders(ctx, userID, actorRole, limit, offset)
+	return orders, s.wrapRepoError(err)
 }
-
-// ---------------------------------------------------------
-// Assign picker
-// ---------------------------------------------------------
 
 func (s *OrderService) AssignPicker(
 	ctx context.Context,
 	orderID string,
 	pickerID string,
 ) (*domain.Order, error) {
-	return s.repo.AssignPicker(
-		ctx,
-		orderID,
-		pickerID,
-	)
+	order, err := s.repo.AssignPicker(ctx, orderID, pickerID)
+	return order, s.wrapRepoError(err)
 }
-
-// ---------------------------------------------------------
-// Assign courier
-// ---------------------------------------------------------
 
 func (s *OrderService) AssignCourier(
 	ctx context.Context,
 	orderID string,
 	courierID string,
 ) (*domain.Order, error) {
-	return s.repo.AssignCourier(
-		ctx,
-		orderID,
-		courierID,
-	)
+	order, err := s.repo.AssignCourier(ctx, orderID, courierID)
+	return order, s.wrapRepoError(err)
 }

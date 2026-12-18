@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
   runApp(const DailyFoodPickerApp());
@@ -18,21 +20,105 @@ class WoltColors {
   static const Color statusReadyText = Color(0xFF0F8A4B);
 }
 
-enum OrderStatus { incoming, picking, ready }
+class PickerApi {
+  // На ПК (Chrome) и при adb reverse на Android localhost:8080 работает одинаково
+  static String get baseUrl => 'http://localhost:8080/api/v1';
 
-class OrderItem {
-  final String id;
+  String? token;
+  Map<String, String> productNames = {};
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Future<void> login(String phone) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/dev/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'phone': phone}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Ошибка входа (${res.statusCode}): ${res.body}');
+    }
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
+    token = data['access_token'];
+    await loadCatalogNames();
+  }
+
+  Future<void> loadCatalogNames() async {
+    try {
+      final res = await http.get(Uri.parse('$baseUrl/catalog'));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        final List list = decoded is List
+            ? decoded
+            : (decoded['products'] ?? decoded['items'] ?? []);
+        for (final p in list) {
+          if (p['id'] != null && p['name'] != null) {
+            productNames[p['id'].toString()] = p['name'].toString();
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<List<PickerOrder>> fetchOrders() async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/orders?limit=50&offset=0'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception(
+          'Ошибка загрузки заказов (${res.statusCode}): ${res.body}');
+    }
+    final List list = jsonDecode(utf8.decode(res.bodyBytes)) ?? [];
+    return list
+        .map((json) => PickerOrder.fromJson(json, productNames))
+        .toList();
+  }
+
+  Future<void> takeOrderToAssemble(String orderId) async {
+    // 1. Закрепляем заказ за сборщиком
+    final assignRes = await http.post(
+      Uri.parse('$baseUrl/orders/$orderId/assign-picker'),
+      headers: _headers,
+    );
+    if (assignRes.statusCode != 200) {
+      throw Exception('Не удалось взять заказ: ${assignRes.body}');
+    }
+    // 2. Переводим статус в assembling
+    final statusRes = await http.post(
+      Uri.parse('$baseUrl/orders/$orderId/status'),
+      headers: _headers,
+      body: jsonEncode({'status': 'assembling'}),
+    );
+    if (statusRes.statusCode != 200) {
+      throw Exception('Не удалось сменить статус на сборку: ${statusRes.body}');
+    }
+  }
+
+  Future<void> markOrderReady(String orderId) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/orders/$orderId/status'),
+      headers: _headers,
+      body: jsonEncode({'status': 'ready'}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Не удалось завершить сборку: ${res.body}');
+    }
+  }
+}
+
+class OrderItemModel {
+  final String productId;
   final String name;
-  final String weight;
-  final String shelfLocation;
   final int quantity;
   bool isPicked;
 
-  OrderItem({
-    required this.id,
+  OrderItemModel({
+    required this.productId,
     required this.name,
-    required this.weight,
-    required this.shelfLocation,
     required this.quantity,
     this.isPicked = false,
   });
@@ -40,28 +126,47 @@ class OrderItem {
 
 class PickerOrder {
   final String id;
-  final String number;
-  final String customerName;
-  final String customerPhone;
+  final String shortNumber;
+  final String status; // confirmed, assembling, ready
   final String address;
-  final String comment;
-  final String createdAt;
-  final int minutesElapsed;
-  OrderStatus status;
-  final List<OrderItem> items;
+  final double totalAmount;
+  final List<OrderItemModel> items;
 
   PickerOrder({
     required this.id,
-    required this.number,
-    required this.customerName,
-    required this.customerPhone,
-    required this.address,
-    required this.comment,
-    required this.createdAt,
-    required this.minutesElapsed,
+    required this.shortNumber,
     required this.status,
+    required this.address,
+    required this.totalAmount,
     required this.items,
   });
+
+  factory PickerOrder.fromJson(
+      Map<String, dynamic> json, Map<String, String> names) {
+    final rawId = json['id']?.toString() ?? '';
+    final shortId =
+        rawId.length >= 6 ? 'DF-${rawId.substring(0, 6).toUpperCase()}' : rawId;
+    final rawItems = (json['items'] as List?) ?? [];
+
+    return PickerOrder(
+      id: rawId,
+      shortNumber: shortId,
+      status: json['status']?.toString() ?? 'confirmed',
+      address: (json['delivery_address']?.toString().isNotEmpty ?? false)
+          ? json['delivery_address'].toString()
+          : 'Адрес не указан',
+      totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
+      items: rawItems.map((i) {
+        final pid = i['product_id']?.toString() ?? '';
+        return OrderItemModel(
+          productId: pid,
+          name: names[pid] ??
+              'Товар (${pid.length >= 6 ? pid.substring(0, 6) : pid})',
+          quantity: (i['quantity'] as num?)?.toInt() ?? 1,
+        );
+      }).toList(),
+    );
+  }
 }
 
 class DailyFoodPickerApp extends StatelessWidget {
@@ -76,149 +181,200 @@ class DailyFoodPickerApp extends StatelessWidget {
         scaffoldBackgroundColor: WoltColors.background,
         colorScheme: ColorScheme.fromSeed(seedColor: WoltColors.primary),
         useMaterial3: true,
-        fontFamily: 'Roboto',
       ),
-      home: const PickerDashboardScreen(),
+      home: const PickerLoginScreen(),
+    );
+  }
+}
+
+class PickerLoginScreen extends StatefulWidget {
+  const PickerLoginScreen({super.key});
+
+  @override
+  State<PickerLoginScreen> createState() => PickerLoginScreenState();
+}
+
+class PickerLoginScreenState extends State<PickerLoginScreen> {
+  final TextEditingController phoneCtrl =
+      TextEditingController(text: '79990001122');
+  final PickerApi api = PickerApi();
+  bool isLoading = false;
+  String? errorText;
+
+  Future<void> handleLogin() async {
+    setState(() {
+      isLoading = true;
+      errorText = null;
+    });
+    try {
+      await api.login(phoneCtrl.text.trim());
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => PickerDashboardScreen(api: api)),
+      );
+    } catch (e) {
+      setState(() => errorText = e.toString().replaceAll('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Container(
+          width: 380,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: WoltColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: WoltColors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                    color: WoltColors.primary,
+                    borderRadius: BorderRadius.circular(8)),
+                child: const Text('DailyFood',
+                    style: TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 16),
+              const Text('Вход для сборщика',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('Введите телефон сотрудника даркстора',
+                  style: TextStyle(color: WoltColors.textSecondary)),
+              const SizedBox(height: 20),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: 'Телефон',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(errorText!,
+                    style: const TextStyle(color: Colors.red, fontSize: 13)),
+              ],
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: WoltColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: isLoading ? null : handleLogin,
+                  child: isLoading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2))
+                      : const Text('Войти на смену',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
 class PickerDashboardScreen extends StatefulWidget {
-  const PickerDashboardScreen({super.key});
+  final PickerApi api;
+  const PickerDashboardScreen({super.key, required this.api});
 
   @override
   State<PickerDashboardScreen> createState() => PickerDashboardScreenState();
 }
 
 class PickerDashboardScreenState extends State<PickerDashboardScreen> {
-  OrderStatus selectedTab = OrderStatus.incoming;
+  String selectedTab = 'confirmed'; // confirmed, assembling, ready
   String? selectedOrderId;
+  List<PickerOrder> allOrders = [];
+  bool isLoading = true;
+  bool isActionLoading = false;
 
-  final List<PickerOrder> ordersList = [
-    PickerOrder(
-      id: '1',
-      number: 'DF-4082',
-      customerName: 'Алексей Смирнов',
-      customerPhone: '+7 (914) 234-56-78',
-      address: 'ул. Ленина, д. 14, кв. 45 (подъезд 2, этаж 5)',
-      comment: 'Домофон не работает, позвоните за 2 минуты',
-      createdAt: '14:20',
-      minutesElapsed: 2,
-      status: OrderStatus.incoming,
-      items: [
-        OrderItem(
-            id: 'i1',
-            name: 'Молоко Простоквашино 3.2%',
-            weight: '930 мл',
-            shelfLocation: 'Холодильник А • Полка 2',
-            quantity: 2),
-        OrderItem(
-            id: 'i2',
-            name: 'Хлеб Бородинский нарезка',
-            weight: '300 г',
-            shelfLocation: 'Ряд 1 • Стеллаж 4',
-            quantity: 1),
-        OrderItem(
-            id: 'i3',
-            name: 'Бананы Эквадор спелые',
-            weight: '1 кг',
-            shelfLocation: 'Овощи/Фрукты • Зона Б',
-            quantity: 1),
-        OrderItem(
-            id: 'i4',
-            name: 'Сыр Российский фасованный',
-            weight: '200 г',
-            shelfLocation: 'Холодильник Б • Полка 1',
-            quantity: 3),
-      ],
-    ),
-    PickerOrder(
-      id: '2',
-      number: 'DF-4081',
-      customerName: 'Мария Иванова',
-      customerPhone: '+7 (924) 888-11-22',
-      address: 'ул. Советская, д. 5, кв. 12',
-      comment: 'Положите, пожалуйста, пакеты отдельно для бытовой химии',
-      createdAt: '14:15',
-      minutesElapsed: 7,
-      status: OrderStatus.picking,
-      items: [
-        OrderItem(
-            id: 'i5',
-            name: 'Кофе зерновой Lavazza Oro',
-            weight: '250 г',
-            shelfLocation: 'Ряд 3 • Стеллаж 1',
-            quantity: 1,
-            isPicked: true),
-        OrderItem(
-            id: 'i6',
-            name: 'Средство для мытья посуды Fairy',
-            weight: '450 мл',
-            shelfLocation: 'Ряд 6 • Стеллаж 2',
-            quantity: 1,
-            isPicked: false),
-        OrderItem(
-            id: 'i7',
-            name: 'Яйцо куриное С0',
-            weight: '10 шт',
-            shelfLocation: 'Холодильник А • Полка 4',
-            quantity: 2,
-            isPicked: false),
-      ],
-    ),
-    PickerOrder(
-      id: '3',
-      number: 'DF-4079',
-      customerName: 'Дмитрий Козлов',
-      customerPhone: '+7 (914) 555-00-99',
-      address: 'пр-т Кирова, д. 22, офис 304',
-      comment: '',
-      createdAt: '14:05',
-      minutesElapsed: 17,
-      status: OrderStatus.ready,
-      items: [
-        OrderItem(
-            id: 'i8',
-            name: 'Вода питьевая Святой Источник',
-            weight: '1.5 л',
-            shelfLocation: 'Ряд 2 • Паллета',
-            quantity: 4,
-            isPicked: true),
-        OrderItem(
-            id: 'i9',
-            name: 'Печенье Юбилейное молочное',
-            weight: '313 г',
-            shelfLocation: 'Ряд 4 • Стеллаж 3',
-            quantity: 2,
-            isPicked: true),
-      ],
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    loadOrders();
+  }
 
-  List<PickerOrder> get filteredOrders =>
-      ordersList.where((o) => o.status == selectedTab).toList();
+  Future<void> loadOrders() async {
+    setState(() => isLoading = true);
+    try {
+      final list = await widget.api.fetchOrders();
+      setState(() {
+        allOrders = list;
+        isLoading = false;
+      });
+    } catch (e) {
+      setState(() => isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  List<PickerOrder> get filteredOrders {
+    if (selectedTab == 'confirmed') {
+      return allOrders
+          .where((o) => o.status == 'confirmed' || o.status == 'created')
+          .toList();
+    }
+    return allOrders.where((o) => o.status == selectedTab).toList();
+  }
 
   PickerOrder? get currentOrder {
     if (filteredOrders.isEmpty) return null;
     try {
       return filteredOrders.firstWhere((o) => o.id == selectedOrderId);
-    } catch (e) {
+    } catch (_) {
       return filteredOrders.first;
     }
   }
 
-  void advanceOrderStatus(PickerOrder order) {
-    setState(() {
-      if (order.status == OrderStatus.incoming) {
-        order.status = OrderStatus.picking;
-        selectedTab = OrderStatus.picking;
+  Future<void> handleAdvanceStatus(PickerOrder order) async {
+    setState(() => isActionLoading = true);
+    try {
+      if (order.status == 'confirmed' || order.status == 'created') {
+        await widget.api.takeOrderToAssemble(order.id);
+        selectedTab = 'assembling';
         selectedOrderId = order.id;
-      } else if (order.status == OrderStatus.picking) {
-        order.status = OrderStatus.ready;
-        selectedTab = OrderStatus.ready;
+      } else if (order.status == 'assembling') {
+        await widget.api.markOrderReady(order.id);
+        selectedTab = 'ready';
         selectedOrderId = order.id;
       }
-    });
+      await loadOrders();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => isActionLoading = false);
+    }
   }
 
   @override
@@ -226,22 +382,22 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool isDesktop = constraints.maxWidth >= 800;
-
         return Scaffold(
           appBar: buildAppBar(),
-          body: isDesktop ? buildDesktopLayout() : buildMobileLayout(),
+          body: isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : (isDesktop ? buildDesktopLayout() : buildMobileLayout()),
         );
       },
     );
   }
 
   PreferredSizeWidget buildAppBar() {
-    int countNew =
-        ordersList.where((o) => o.status == OrderStatus.incoming).length;
-    int countPicking =
-        ordersList.where((o) => o.status == OrderStatus.picking).length;
-    int countReady =
-        ordersList.where((o) => o.status == OrderStatus.ready).length;
+    int countNew = allOrders
+        .where((o) => o.status == 'confirmed' || o.status == 'created')
+        .length;
+    int countPicking = allOrders.where((o) => o.status == 'assembling').length;
+    int countReady = allOrders.where((o) => o.status == 'ready').length;
 
     return AppBar(
       backgroundColor: WoltColors.surface,
@@ -252,41 +408,43 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: WoltColors.primary,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Text(
-              'DailyFood',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16),
-            ),
+                color: WoltColors.primary,
+                borderRadius: BorderRadius.circular(8)),
+            child: const Text('DailyFood',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16)),
           ),
           const SizedBox(width: 10),
-          const Text(
-            'Сборка • Даркстор №1',
-            style: TextStyle(
-                color: WoltColors.textMain,
-                fontSize: 16,
-                fontWeight: FontWeight.w600),
-          ),
+          const Text('Сборка • Живая база',
+              style: TextStyle(
+                  color: WoltColors.textMain,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600)),
         ],
       ),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.refresh, color: WoltColors.primary),
+          tooltip: 'Обновить заказы',
+          onPressed: loadOrders,
+        ),
+        const SizedBox(width: 8),
+      ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(54),
         child: Container(
           decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: WoltColors.border)),
-          ),
+              border: Border(bottom: BorderSide(color: WoltColors.border))),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              buildTabChip('Новые ($countNew)', OrderStatus.incoming),
+              buildTabChip('Новые ($countNew)', 'confirmed'),
               const SizedBox(width: 8),
-              buildTabChip('В работе ($countPicking)', OrderStatus.picking),
+              buildTabChip('В работе ($countPicking)', 'assembling'),
               const SizedBox(width: 8),
-              buildTabChip('Готовые ($countReady)', OrderStatus.ready),
+              buildTabChip('Готовые ($countReady)', 'ready'),
             ],
           ),
         ),
@@ -294,17 +452,14 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
     );
   }
 
-  Widget buildTabChip(String label, OrderStatus status) {
+  Widget buildTabChip(String label, String status) {
     final bool isSelected = selectedTab == status;
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          selectedTab = status;
-          selectedOrderId = null;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+      onTap: () => setState(() {
+        selectedTab = status;
+        selectedOrderId = null;
+      }),
+      child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected ? WoltColors.primary : WoltColors.background,
@@ -313,10 +468,9 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? Colors.white : WoltColors.textMain,
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-          ),
+              color: isSelected ? Colors.white : WoltColors.textMain,
+              fontWeight: FontWeight.w600,
+              fontSize: 14),
         ),
       ),
     );
@@ -325,14 +479,11 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
   Widget buildDesktopLayout() {
     final orders = filteredOrders;
     final activeOrder = currentOrder;
-
     if (orders.isEmpty) {
       return const Center(
-        child: Text('В этой вкладке пока нет заказов',
-            style: TextStyle(color: WoltColors.textSecondary, fontSize: 16)),
-      );
+          child: Text('В этой вкладке пока нет заказов',
+              style: TextStyle(color: WoltColors.textSecondary, fontSize: 16)));
     }
-
     return Row(
       children: [
         SizedBox(
@@ -340,13 +491,12 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
           child: ListView.separated(
             padding: const EdgeInsets.all(16),
             itemCount: orders.length,
-            separatorBuilder: (ctx, idx) => const SizedBox(height: 12),
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final order = orders[index];
-              final isSelected = activeOrder?.id == order.id;
               return OrderCard(
                 order: order,
-                isSelected: isSelected,
+                isSelected: activeOrder?.id == order.id,
                 onTap: () => setState(() => selectedOrderId = order.id),
               );
             },
@@ -358,9 +508,10 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
               ? const SizedBox()
               : OrderDetailPane(
                   order: activeOrder,
+                  isBusy: isActionLoading,
                   onToggleItem: (item) =>
                       setState(() => item.isPicked = !item.isPicked),
-                  onAdvanceStatus: () => advanceOrderStatus(activeOrder),
+                  onAdvanceStatus: () => handleAdvanceStatus(activeOrder),
                 ),
         ),
       ],
@@ -369,56 +520,51 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
 
   Widget buildMobileLayout() {
     final orders = filteredOrders;
-
     if (orders.isEmpty) {
       return const Center(
-        child: Text('В этой вкладке пока нет заказов',
-            style: TextStyle(color: WoltColors.textSecondary, fontSize: 16)),
-      );
+          child: Text('В этой вкладке пока нет заказов',
+              style: TextStyle(color: WoltColors.textSecondary, fontSize: 16)));
     }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: orders.length,
-      separatorBuilder: (ctx, idx) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final order = orders[index];
-        return OrderCard(
-          order: order,
-          isSelected: false,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (routeCtx) => Scaffold(
-                  appBar: AppBar(
-                    backgroundColor: WoltColors.surface,
-                    surfaceTintColor: Colors.transparent,
-                    title: Text('Заказ ${order.number}',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 18)),
-                  ),
-                  body: StatefulBuilder(
-                    builder: (ctx, setModalState) {
-                      return OrderDetailPane(
-                        order: order,
-                        onToggleItem: (item) {
-                          setState(() => item.isPicked = !item.isPicked);
-                          setModalState(() {});
-                        },
-                        onAdvanceStatus: () {
-                          advanceOrderStatus(order);
-                          Navigator.pop(context);
-                        },
-                      );
-                    },
+    return RefreshIndicator(
+      onRefresh: loadOrders,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: orders.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final order = orders[index];
+          return OrderCard(
+            order: order,
+            isSelected: false,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: Text('Заказ ${order.shortNumber}')),
+                    body: StatefulBuilder(
+                      builder: (ctx, setModalState) {
+                        return OrderDetailPane(
+                          order: order,
+                          isBusy: isActionLoading,
+                          onToggleItem: (item) {
+                            setState(() => item.isPicked = !item.isPicked);
+                            setModalState(() {});
+                          },
+                          onAdvanceStatus: () async {
+                            await handleAdvanceStatus(order);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        );
-      },
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -428,17 +574,15 @@ class OrderCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
-  const OrderCard({
-    super.key,
-    required this.order,
-    required this.isSelected,
-    required this.onTap,
-  });
+  const OrderCard(
+      {super.key,
+      required this.order,
+      required this.isSelected,
+      required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final totalItems = order.items.fold<int>(0, (sum, i) => sum + i.quantity);
-
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -447,9 +591,8 @@ class OrderCard extends StatelessWidget {
           color: WoltColors.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected ? WoltColors.primary : WoltColors.border,
-            width: isSelected ? 2 : 1,
-          ),
+              color: isSelected ? WoltColors.primary : WoltColors.border,
+              width: isSelected ? 2 : 1),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -457,28 +600,24 @@ class OrderCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  order.number,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: WoltColors.textMain),
-                ),
+                Text(order.shortNumber,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold)),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: order.status == OrderStatus.ready
+                    color: order.status == 'ready'
                         ? WoltColors.statusReadyBg
                         : WoltColors.statusNewBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    '${order.minutesElapsed} мин назад',
+                    '${order.totalAmount.toStringAsFixed(0)} ₽',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: order.status == OrderStatus.ready
+                      color: order.status == 'ready'
                           ? WoltColors.statusReadyText
                           : WoltColors.statusNewText,
                     ),
@@ -487,28 +626,15 @@ class OrderCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              order.address,
-              style: const TextStyle(
-                  fontSize: 14,
-                  color: WoltColors.textMain,
-                  fontWeight: FontWeight.w500),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(Icons.shopping_bag_outlined,
-                    size: 16, color: WoltColors.textSecondary),
-                const SizedBox(width: 6),
-                Text(
-                  '$totalItems шт. • ${order.customerName}',
-                  style: const TextStyle(
-                      fontSize: 13, color: WoltColors.textSecondary),
-                ),
-              ],
-            ),
+            Text(order.address,
+                style:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 10),
+            Text('$totalItems шт. • Статус: ${order.status}',
+                style: const TextStyle(
+                    fontSize: 13, color: WoltColors.textSecondary)),
           ],
         ),
       ),
@@ -518,20 +644,25 @@ class OrderCard extends StatelessWidget {
 
 class OrderDetailPane extends StatelessWidget {
   final PickerOrder order;
-  final Function(OrderItem) onToggleItem;
+  final bool isBusy;
+  final Function(OrderItemModel) onToggleItem;
   final VoidCallback onAdvanceStatus;
 
   const OrderDetailPane({
     super.key,
     required this.order,
+    required this.isBusy,
     required this.onToggleItem,
     required this.onAdvanceStatus,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bool allPicked = order.items.every((item) => item.isPicked);
-    final bool isPicking = order.status == OrderStatus.picking;
+    final bool allPicked =
+        order.items.isEmpty || order.items.every((item) => item.isPicked);
+    final bool isPicking = order.status == 'assembling';
+    final bool isIncoming =
+        order.status == 'confirmed' || order.status == 'created';
 
     return Column(
       children: [
@@ -542,26 +673,15 @@ class OrderDetailPane extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: WoltColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: WoltColors.border),
-                ),
+                    color: WoltColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: WoltColors.border)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(order.customerName,
-                            style: const TextStyle(
-                                fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text(order.customerPhone,
-                            style: const TextStyle(
-                                fontSize: 15,
-                                color: WoltColors.primary,
-                                fontWeight: FontWeight.w600)),
-                      ],
-                    ),
+                    Text('Заказ ${order.shortNumber}',
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -570,158 +690,120 @@ class OrderDetailPane extends StatelessWidget {
                         const SizedBox(width: 6),
                         Expanded(
                             child: Text(order.address,
-                                style: const TextStyle(
-                                    fontSize: 15, color: WoltColors.textMain))),
+                                style: const TextStyle(fontSize: 15))),
                       ],
                     ),
-                    if (order.comment.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: WoltColors.statusNewBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'Комментарий: ${order.comment}',
-                          style: const TextStyle(
-                              color: WoltColors.statusNewText,
-                              fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
-                'Состав заказа (по маршруту)',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: WoltColors.textMain),
-              ),
+              const Text('Состав заказа',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              ...order.items.map((item) => buildItemRow(item, isPicking)),
+              if (order.items.isEmpty)
+                const Text('Список позиций пуст',
+                    style: TextStyle(color: WoltColors.textSecondary)),
+              ...order.items.map((item) => GestureDetector(
+                    onTap: isPicking ? () => onToggleItem(item) : null,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: item.isPicked
+                            ? WoltColors.background
+                            : WoltColors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: WoltColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: item.isPicked
+                                  ? WoltColors.border
+                                  : WoltColors.primaryLight,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text('${item.quantity}x',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: item.isPicked
+                                        ? WoltColors.textSecondary
+                                        : WoltColors.primary)),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              item.name,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: item.isPicked
+                                    ? WoltColors.textSecondary
+                                    : WoltColors.textMain,
+                                decoration: item.isPicked
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          if (isPicking)
+                            Checkbox(
+                              value: item.isPicked,
+                              activeColor: WoltColors.primary,
+                              onChanged: (_) => onToggleItem(item),
+                            ),
+                        ],
+                      ),
+                    ),
+                  )),
             ],
           ),
         ),
-        if (order.status != OrderStatus.ready)
+        if (order.status != 'ready')
           Container(
             padding: const EdgeInsets.all(16),
             decoration: const BoxDecoration(
-              color: WoltColors.surface,
-              border: Border(top: BorderSide(color: WoltColors.border)),
-            ),
+                color: WoltColors.surface,
+                border: Border(top: BorderSide(color: WoltColors.border))),
             child: SizedBox(
               width: double.infinity,
               height: 54,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      (order.status == OrderStatus.incoming || allPicked)
-                          ? WoltColors.primary
-                          : WoltColors.border,
+                  backgroundColor: (isIncoming || allPicked)
+                      ? WoltColors.primary
+                      : WoltColors.border,
                   foregroundColor: Colors.white,
-                  elevation: 0,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
-                onPressed: (order.status == OrderStatus.incoming || allPicked)
+                onPressed: (!isBusy && (isIncoming || allPicked))
                     ? onAdvanceStatus
                     : null,
-                child: Text(
-                  order.status == OrderStatus.incoming
-                      ? 'Взять заказ в сборку'
-                      : allPicked
-                          ? 'Завершить сборку • Готово к выдаче'
-                          : 'Отметьте все товары для завершения',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: (order.status == OrderStatus.incoming || allPicked)
-                        ? Colors.white
-                        : WoltColors.textSecondary,
-                  ),
-                ),
+                child: isBusy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            color: Colors.white, strokeWidth: 2))
+                    : Text(
+                        isIncoming
+                            ? 'Взять заказ в сборку'
+                            : allPicked
+                                ? 'Завершить сборку • Готово к выдаче'
+                                : 'Отметьте все товары для завершения',
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
               ),
             ),
           ),
       ],
-    );
-  }
-
-  Widget buildItemRow(OrderItem item, bool isPicking) {
-    return GestureDetector(
-      onTap: isPicking ? () => onToggleItem(item) : null,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: item.isPicked ? WoltColors.background : WoltColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: WoltColors.border),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color:
-                    item.isPicked ? WoltColors.border : WoltColors.primaryLight,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '${item.quantity}x',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: item.isPicked
-                      ? WoltColors.textSecondary
-                      : WoltColors.primary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: item.isPicked
-                          ? WoltColors.textSecondary
-                          : WoltColors.textMain,
-                      decoration:
-                          item.isPicked ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${item.weight} • ${item.shelfLocation}',
-                    style: const TextStyle(
-                        fontSize: 13, color: WoltColors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            if (isPicking)
-              Checkbox(
-                value: item.isPicked,
-                activeColor: WoltColors.primary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6)),
-                onChanged: (val) => onToggleItem(item),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

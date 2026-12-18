@@ -10,6 +10,21 @@ import (
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/http/handlers"
 )
 
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type")
+
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
 func NewRouter(
 	authHandler *handlers.AuthHandler,
 	catalogHandler *handlers.CatalogHandler,
@@ -18,6 +33,8 @@ func NewRouter(
 	jwtManager *authjwt.Manager,
 ) http.Handler {
 	r := chi.NewRouter()
+
+	r.Use(corsMiddleware)
 
 	// ---------------------------------------------------------
 	// Health
@@ -38,33 +55,15 @@ func NewRouter(
 	// Auth
 	// ---------------------------------------------------------
 
-	// DEV ONLY.
-	// This endpoint must be disabled/removed in production.
-	r.Post(
-		"/api/v1/auth/dev/login",
-		authHandler.DevLogin,
-	)
-
-	// DEV REGISTER
-	r.Post(
-		"/api/v1/auth/dev/register",
-		authHandler.DevRegister,
-	)
-	// ---------------------------------------------------------
+	r.Post("/api/v1/auth/dev/login", authHandler.DevLogin)
+	r.Post("/api/v1/auth/dev/register", authHandler.DevRegister)
 
 	// ---------------------------------------------------------
 	// Public catalog
 	// ---------------------------------------------------------
 
-	r.Get(
-		"/api/v1/catalog",
-		catalogHandler.GetProducts,
-	)
-
-	r.Get(
-		"/api/v1/dark-stores/resolve",
-		darkStoreHandler.Resolve,
-	)
+	r.Get("/api/v1/catalog", catalogHandler.GetProducts)
+	r.Get("/api/v1/dark-stores/resolve", darkStoreHandler.Resolve)
 
 	// ---------------------------------------------------------
 	// Protected order routes
