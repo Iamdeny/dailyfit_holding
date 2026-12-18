@@ -7,11 +7,10 @@ import (
 )
 
 type Repository interface {
-	FindNearest(
-		ctx context.Context,
-		latitude float64,
-		longitude float64,
-	) (*domain.DarkStore, error)
+	FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error)
+	ListAll(ctx context.Context) ([]*domain.DarkStore, error)
+	Create(ctx context.Context, req domain.CreateDarkStoreRequest) (*domain.DarkStore, error)
+	Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error)
 }
 
 type DarkStoreService struct {
@@ -19,19 +18,21 @@ type DarkStoreService struct {
 }
 
 func NewService(repository Repository) *DarkStoreService {
-	return &DarkStoreService{
-		repository: repository,
-	}
+	return &DarkStoreService{repository: repository}
 }
 
-func (s *DarkStoreService) FindNearest(
-	ctx context.Context,
-	latitude float64,
-	longitude float64,
-) (*domain.DarkStore, error) {
-	return s.repository.FindNearest(
-		ctx,
-		latitude,
-		longitude,
-	)
+func (s *DarkStoreService) FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
+	return s.repository.FindNearest(ctx, latitude, longitude)
+}
+
+func (s *DarkStoreService) ListAll(ctx context.Context) ([]*domain.DarkStore, error) {
+	return s.repository.ListAll(ctx)
+}
+
+func (s *DarkStoreService) Create(ctx context.Context, req domain.CreateDarkStoreRequest) (*domain.DarkStore, error) {
+	return s.repository.Create(ctx, req)
+}
+
+func (s *DarkStoreService) Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error) {
+	return s.repository.Update(ctx, id, req)
 }

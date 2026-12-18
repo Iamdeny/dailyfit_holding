@@ -6,6 +6,25 @@ type DarkStore struct {
 	Address         string  `json:"address"`
 	Latitude        float64 `json:"latitude"`
 	Longitude       float64 `json:"longitude"`
-	DistanceMeters  float64 `json:"distance_meters"`
+	DistanceMeters  float64 `json:"distance_meters,omitempty"`
 	DeliveryRadiusM int     `json:"delivery_radius_m"`
+	IsActive        bool    `json:"is_active"`
+}
+
+type CreateDarkStoreRequest struct {
+	Name            string  `json:"name"`
+	Address         string  `json:"address"`
+	Latitude        float64 `json:"latitude"`
+	Longitude       float64 `json:"longitude"`
+	DeliveryRadiusM int     `json:"delivery_radius_m"`
+	IsActive        *bool   `json:"is_active,omitempty"`
+}
+
+type UpdateDarkStoreRequest struct {
+	Name            string  `json:"name"`
+	Address         string  `json:"address"`
+	Latitude        float64 `json:"latitude"`
+	Longitude       float64 `json:"longitude"`
+	DeliveryRadiusM int     `json:"delivery_radius_m"`
+	IsActive        bool    `json:"is_active"`
 }

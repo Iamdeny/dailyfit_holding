@@ -2,109 +2,147 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
+	authmiddleware "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/middleware"
+
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/domain"
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/repository"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/service"
+	"github.com/go-chi/chi/v5"
 )
 
 type DarkStoreHandler struct {
 	service *service.DarkStoreService
 }
 
-func NewDarkStoreHandler(
-	service *service.DarkStoreService,
-) *DarkStoreHandler {
-	return &DarkStoreHandler{
-		service: service,
-	}
+func NewDarkStoreHandler(service *service.DarkStoreService) *DarkStoreHandler {
+	return &DarkStoreHandler{service: service}
 }
 
-func (h *DarkStoreHandler) Resolve(
-	w http.ResponseWriter,
-	r *http.Request,
-) {
+func (h *DarkStoreHandler) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	role, ok := authmiddleware.Role(r.Context())
+	if !ok || role.String() != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return false
+	}
+	return true
+}
+
+func (h *DarkStoreHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 	latString := r.URL.Query().Get("lat")
 	lonString := r.URL.Query().Get("lon")
 
 	if latString == "" || lonString == "" {
-		http.Error(
-			w,
-			"lat and lon are required",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, "lat and lon are required")
 		return
 	}
 
 	latitude, err := strconv.ParseFloat(latString, 64)
-	if err != nil {
-		http.Error(
-			w,
-			"invalid lat",
-			http.StatusBadRequest,
-		)
+	if err != nil || latitude < -90 || latitude > 90 {
+		writeError(w, http.StatusBadRequest, "invalid lat")
 		return
 	}
 
 	longitude, err := strconv.ParseFloat(lonString, 64)
+	if err != nil || longitude < -180 || longitude > 180 {
+		writeError(w, http.StatusBadRequest, "invalid lon")
+		return
+	}
+
+	store, err := h.service.FindNearest(r.Context(), latitude, longitude)
 	if err != nil {
-		http.Error(
-			w,
-			"invalid lon",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusInternalServerError, "failed to resolve dark store")
 		return
 	}
-
-	if latitude < -90 || latitude > 90 {
-		http.Error(
-			w,
-			"lat must be between -90 and 90",
-			http.StatusBadRequest,
-		)
-		return
-	}
-
-	if longitude < -180 || longitude > 180 {
-		http.Error(
-			w,
-			"lon must be between -180 and 180",
-			http.StatusBadRequest,
-		)
-		return
-	}
-
-	store, err := h.service.FindNearest(
-		r.Context(),
-		latitude,
-		longitude,
-	)
-	if err != nil {
-		http.Error(
-			w,
-			"failed to resolve dark store",
-			http.StatusInternalServerError,
-		)
-		return
-	}
-
 	if store == nil {
-		http.Error(
-			w,
-			"delivery unavailable",
-			http.StatusNotFound,
-		)
+		writeError(w, http.StatusNotFound, "delivery unavailable")
 		return
 	}
 
-	w.Header().Set(
-		"Content-Type",
-		"application/json",
-	)
+	writeJSON(w, http.StatusOK, store)
+}
 
-	w.WriteHeader(http.StatusOK)
-
-	if err := json.NewEncoder(w).Encode(store); err != nil {
+func (h *DarkStoreHandler) ListAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
 		return
 	}
+
+	stores, err := h.service.ListAll(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load dark stores")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, stores)
+}
+
+func (h *DarkStoreHandler) CreateAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	var req domain.CreateDarkStoreRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.Address = strings.TrimSpace(req.Address)
+	if req.Name == "" || req.Address == "" {
+		writeError(w, http.StatusBadRequest, "name and address are required")
+		return
+	}
+	if req.DeliveryRadiusM <= 0 {
+		req.DeliveryRadiusM = 5000
+	}
+
+	store, err := h.service.Create(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to create dark store")
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, store)
+}
+
+func (h *DarkStoreHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "dark store id is required")
+		return
+	}
+
+	var req domain.UpdateDarkStoreRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.Address = strings.TrimSpace(req.Address)
+	if req.Name == "" || req.Address == "" || req.DeliveryRadiusM <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid dark store fields")
+		return
+	}
+
+	store, err := h.service.Update(r.Context(), id, req)
+	if err != nil {
+		if errors.Is(err, repository.ErrDarkStoreNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to update dark store")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, store)
 }

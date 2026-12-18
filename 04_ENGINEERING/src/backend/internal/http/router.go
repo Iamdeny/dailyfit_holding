@@ -66,72 +66,25 @@ func NewRouter(
 	r.Get("/api/v1/dark-stores/resolve", darkStoreHandler.Resolve)
 
 	// ---------------------------------------------------------
-	// Protected order routes
+	// Protected routes (JWT required)
 	// ---------------------------------------------------------
 
 	r.Group(func(r chi.Router) {
-		r.Use(
-			authmiddleware.RequireAuth(jwtManager),
-		)
+		r.Use(authmiddleware.RequireAuth(jwtManager))
 
-		// -----------------------------------------------------
-		// Read orders
-		// -----------------------------------------------------
+		// Orders
+		r.Get("/api/v1/orders", orderHandler.ListOrders)
+		r.Get("/api/v1/orders/{id}", orderHandler.GetOrder)
+		r.Post("/api/v1/orders", orderHandler.CreateOrder)
+		r.Post("/api/v1/orders/{id}/assign-picker", orderHandler.AssignPicker)
+		r.Post("/api/v1/orders/{id}/assign-courier", orderHandler.AssignCourier)
+		r.Post("/api/v1/orders/{id}/cancel", orderHandler.CancelOrder)
+		r.Post("/api/v1/orders/{id}/status", orderHandler.ChangeStatus)
 
-		r.Get(
-			"/api/v1/orders",
-			orderHandler.ListOrders,
-		)
-
-		r.Get(
-			"/api/v1/orders/{id}",
-			orderHandler.GetOrder,
-		)
-
-		// -----------------------------------------------------
-		// Create order
-		// -----------------------------------------------------
-
-		r.Post(
-			"/api/v1/orders",
-			orderHandler.CreateOrder,
-		)
-
-		// -----------------------------------------------------
-		// Assign picker
-		// -----------------------------------------------------
-
-		r.Post(
-			"/api/v1/orders/{id}/assign-picker",
-			orderHandler.AssignPicker,
-		)
-
-		// -----------------------------------------------------
-		// Assign courier
-		// -----------------------------------------------------
-
-		r.Post(
-			"/api/v1/orders/{id}/assign-courier",
-			orderHandler.AssignCourier,
-		)
-
-		// -----------------------------------------------------
-		// Cancel order
-		// -----------------------------------------------------
-
-		r.Post(
-			"/api/v1/orders/{id}/cancel",
-			orderHandler.CancelOrder,
-		)
-
-		// -----------------------------------------------------
-		// Change order status
-		// -----------------------------------------------------
-
-		r.Post(
-			"/api/v1/orders/{id}/status",
-			orderHandler.ChangeStatus,
-		)
+		// Admin Dark Stores
+		r.Get("/api/v1/admin/dark-stores", darkStoreHandler.ListAdmin)
+		r.Post("/api/v1/admin/dark-stores", darkStoreHandler.CreateAdmin)
+		r.Put("/api/v1/admin/dark-stores/{id}", darkStoreHandler.UpdateAdmin)
 	})
 
 	return r

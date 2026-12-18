@@ -2,33 +2,27 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+var ErrDarkStoreNotFound = errors.New("dark store not found")
+
 type PostgresRepository struct {
 	db *pgxpool.Pool
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
-	return &PostgresRepository{
-		db: db,
-	}
+	return &PostgresRepository{db: db}
 }
 
-func (r *PostgresRepository) FindNearest(
-	ctx context.Context,
-	latitude float64,
-	longitude float64,
-) (*domain.DarkStore, error) {
+func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
 	const query = `
 		WITH user_point AS (
-			SELECT ST_SetSRID(
-				ST_MakePoint($2, $1),
-				4326
-			)::geography AS point
+			SELECT ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography AS point
 		)
 		SELECT
 			ds.id,
@@ -37,27 +31,18 @@ func (r *PostgresRepository) FindNearest(
 			ST_Y(ds.location::geometry) AS latitude,
 			ST_X(ds.location::geometry) AS longitude,
 			ST_Distance(ds.location, up.point) AS distance_meters,
-			ds.delivery_radius_m
+			ds.delivery_radius_m,
+			ds.is_active
 		FROM dark_stores ds
 		CROSS JOIN user_point up
 		WHERE ds.is_active = TRUE
-			AND ST_DWithin(
-				ds.location,
-				up.point,
-				ds.delivery_radius_m
-			)
+			AND ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
 		ORDER BY ds.location <-> up.point
 		LIMIT 1;
 	`
 
 	var store domain.DarkStore
-
-	err := r.db.QueryRow(
-		ctx,
-		query,
-		latitude,
-		longitude,
-	).Scan(
+	err := r.db.QueryRow(ctx, query, latitude, longitude).Scan(
 		&store.ID,
 		&store.Name,
 		&store.Address,
@@ -65,15 +50,146 @@ func (r *PostgresRepository) FindNearest(
 		&store.Longitude,
 		&store.DistanceMeters,
 		&store.DeliveryRadiusM,
+		&store.IsActive,
 	)
-
 	if err == pgx.ErrNoRows {
 		return nil, nil
 	}
-
 	if err != nil {
 		return nil, err
 	}
-
 	return &store, nil
+}
+
+func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, error) {
+	const query = `
+		SELECT
+			id,
+			name,
+			address,
+			ST_Y(location::geometry) AS latitude,
+			ST_X(location::geometry) AS longitude,
+			delivery_radius_m,
+			is_active
+		FROM dark_stores
+		ORDER BY created_at DESC;
+	`
+
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	stores := make([]*domain.DarkStore, 0)
+	for rows.Next() {
+		var s domain.DarkStore
+		if err := rows.Scan(
+			&s.ID,
+			&s.Name,
+			&s.Address,
+			&s.Latitude,
+			&s.Longitude,
+			&s.DeliveryRadiusM,
+			&s.IsActive,
+		); err != nil {
+			return nil, err
+		}
+		stores = append(stores, &s)
+	}
+	return stores, rows.Err()
+}
+
+func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkStoreRequest) (*domain.DarkStore, error) {
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
+	const query = `
+		INSERT INTO dark_stores (name, address, location, delivery_radius_m, is_active)
+		VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5, $6)
+		RETURNING
+			id,
+			name,
+			address,
+			ST_Y(location::geometry) AS latitude,
+			ST_X(location::geometry) AS longitude,
+			delivery_radius_m,
+			is_active;
+	`
+
+	var s domain.DarkStore
+	err := r.db.QueryRow(
+		ctx,
+		query,
+		req.Name,
+		req.Address,
+		req.Latitude,
+		req.Longitude,
+		req.DeliveryRadiusM,
+		isActive,
+	).Scan(
+		&s.ID,
+		&s.Name,
+		&s.Address,
+		&s.Latitude,
+		&s.Longitude,
+		&s.DeliveryRadiusM,
+		&s.IsActive,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error) {
+	const query = `
+		UPDATE dark_stores
+		SET
+			name = $2,
+			address = $3,
+			location = ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography,
+			delivery_radius_m = $6,
+			is_active = $7,
+			updated_at = NOW()
+		WHERE id = $1
+		RETURNING
+			id,
+			name,
+			address,
+			ST_Y(location::geometry) AS latitude,
+			ST_X(location::geometry) AS longitude,
+			delivery_radius_m,
+			is_active;
+	`
+
+	var s domain.DarkStore
+	err := r.db.QueryRow(
+		ctx,
+		query,
+		id,
+		req.Name,
+		req.Address,
+		req.Latitude,
+		req.Longitude,
+		req.DeliveryRadiusM,
+		req.IsActive,
+	).Scan(
+		&s.ID,
+		&s.Name,
+		&s.Address,
+		&s.Latitude,
+		&s.Longitude,
+		&s.DeliveryRadiusM,
+		&s.IsActive,
+	)
+	if err == pgx.ErrNoRows {
+		return nil, ErrDarkStoreNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
 }
