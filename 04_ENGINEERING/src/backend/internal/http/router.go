@@ -92,6 +92,13 @@ func NewRouter(
 		r.Get("/api/v1/admin/products", catalogHandler.ListAdminProducts)
 		r.Put("/api/v1/admin/dark-stores/{id}/inventory", catalogHandler.SetInventoryAdmin)
 		r.Post("/api/v1/admin/sync/bulk", catalogHandler.BulkSyncAdmin)
+
+		// Admin Team & Staff
+		r.Get("/api/v1/admin/users", authHandler.ListAdminUsers)
+		r.Post("/api/v1/admin/users", authHandler.UpsertAdminUser)
+		r.Post("/api/v1/admin/orders/{id}/reassign", orderHandler.AdminReassignStaff)
+
+
 	})
 
 	return r

@@ -12,6 +12,8 @@ import (
 type Repository interface {
 	GetByPhone(ctx context.Context, phone string) (*domain.User, error)
 	CreateCustomer(ctx context.Context, phone string, name string) (*domain.User, error)
+	ListUsers(ctx context.Context) ([]*domain.User, error)
+	UpsertStaff(ctx context.Context, req domain.UpsertStaffRequest) (*domain.User, error)
 }
 
 type AuthService struct {
@@ -94,4 +96,17 @@ func (s *AuthService) DevRegister(
 	}
 
 	return token, user, nil
+}
+func (s *AuthService) ListUsers(ctx context.Context) ([]*domain.User, error) {
+	return s.repository.ListUsers(ctx)
+}
+
+func (s *AuthService) UpsertStaff(ctx context.Context, req domain.UpsertStaffRequest) (*domain.User, error) {
+	if req.Phone == "" {
+		return nil, fmt.Errorf("phone is required")
+	}
+	if !req.Role.IsValid() {
+		return nil, fmt.Errorf("invalid role")
+	}
+	return s.repository.UpsertStaff(ctx, req)
 }

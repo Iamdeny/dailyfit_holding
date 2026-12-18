@@ -57,8 +57,15 @@ type Repository interface {
 		orderID string,
 		courierID string,
 	) (*domain.Order, error)
-}
-
+	
+	AdminReassignStaff(
+		ctx context.Context,
+		orderID string,
+		pickerID *string,
+		courierID *string,
+		) (*domain.Order, error)
+	}
+		
 type OrderService struct {
 	repo Repository
 }
@@ -174,5 +181,15 @@ func (s *OrderService) AssignCourier(
 	courierID string,
 ) (*domain.Order, error) {
 	order, err := s.repo.AssignCourier(ctx, orderID, courierID)
+	return order, s.wrapRepoError(err)
+}
+
+func (s *OrderService) AdminReassignStaff(
+	ctx context.Context,
+	orderID string,
+	pickerID *string,
+	courierID *string,
+) (*domain.Order, error) {
+	order, err := s.repo.AdminReassignStaff(ctx, orderID, pickerID, courierID)
 	return order, s.wrapRepoError(err)
 }

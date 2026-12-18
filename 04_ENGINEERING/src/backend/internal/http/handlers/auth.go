@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	authdomain "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/domain"
+	authmiddleware "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/middleware"
 	authservice "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/service"
 )
 
@@ -143,4 +145,46 @@ func (h *AuthHandler) DevRegister(
 			User:        user,
 		},
 	)
+}
+func (h *AuthHandler) ListAdminUsers(w http.ResponseWriter, r *http.Request) {
+	role, ok := authmiddleware.Role(r.Context())
+	if !ok || role.String() != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
+	users, err := h.service.ListUsers(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load users")
+		return
+	}
+	writeJSON(w, http.StatusOK, users)
+}
+
+func (h *AuthHandler) UpsertAdminUser(w http.ResponseWriter, r *http.Request) {
+	role, ok := authmiddleware.Role(r.Context())
+	if !ok || role.String() != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
+	var req authdomain.UpsertStaffRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Phone = normalizePhone(req.Phone)
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Phone == "" || !req.Role.IsValid() {
+		writeError(w, http.StatusBadRequest, "valid phone and role are required")
+		return
+	}
+
+	user, err := h.service.UpsertStaff(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to save user: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
 }

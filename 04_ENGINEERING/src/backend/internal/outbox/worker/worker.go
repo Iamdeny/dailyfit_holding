@@ -246,6 +246,13 @@ func (w *Worker) processEvent(
 			event,
 		)
 
+	case "order.staff_reassigned":
+		return w.handleOrderStaffReassigned(
+			ctx,
+			event,
+		)
+
+
 	case "order.delivering":
 		return w.handleOrderDelivering(
 			ctx,
@@ -342,6 +349,17 @@ func (w *Worker) handleOrderCourierAssigned(
 	)
 
 	return nil
+}
+
+func (w *Worker) handleOrderStaffReassigned(
+ctx context.Context,
+event repository.Event,
+) error {
+log.Printf(
+"processing order.staff_reassigned order_id=%s",
+event.AggregateID,
+)
+return nil
 }
 
 func (w *Worker) handleOrderDelivering(

@@ -164,12 +164,16 @@ func CanRoleTransition(
 				to == OrderStatusDelivered)
 
 	case ActorRoleAdmin:
-		// Admin can perform cancellation regardless of ownership.
-		return to == OrderStatusCancelled &&
-			(from == OrderStatusCreated ||
+		if from == OrderStatusDelivered || from == OrderStatusCancelled {
+			return false
+		}
+		if to == OrderStatusCancelled {
+			return from == OrderStatusCreated ||
 				from == OrderStatusConfirmed ||
 				from == OrderStatusAssembling ||
-				from == OrderStatusReady)
+				from == OrderStatusReady
+		}
+		return to != OrderStatusCreated
 
 	case ActorRoleSystem:
 		return true

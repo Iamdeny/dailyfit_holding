@@ -1073,7 +1073,8 @@ func (r *PostgresRepository) getOrderByID(
 			delivery_longitude,
 			total_amount::float8,
 			picker_id,
-			courier_id
+			courier_id,
+			created_at
 		FROM orders
 		WHERE id = $1
 	`
@@ -1095,6 +1096,7 @@ func (r *PostgresRepository) getOrderByID(
 		&order.TotalAmount,
 		&order.PickerID,
 		&order.CourierID,
+		&order.CreatedAt,
 	)
 
 	if err != nil {
@@ -1151,7 +1153,8 @@ func (r *PostgresRepository) GetOrder(
 			o.delivery_longitude,
 			o.total_amount::float8,
 			o.picker_id,
-			o.courier_id
+			o.courier_id,
+			o.created_at
 		FROM orders o
 		WHERE o.id = $1
 		  AND (
@@ -1227,6 +1230,7 @@ func (r *PostgresRepository) GetOrder(
 		&order.TotalAmount,
 		&order.PickerID,
 		&order.CourierID,
+		&order.CreatedAt,
 	)
 
 	if err == pgx.ErrNoRows {
@@ -1297,7 +1301,8 @@ func (r *PostgresRepository) ListOrders(
 			o.delivery_longitude,
 			o.total_amount::float8,
 			o.picker_id,
-			o.courier_id
+			o.courier_id,
+			o.created_at
 		FROM orders o
 		WHERE
 			$1 = 'admin'
@@ -1388,6 +1393,7 @@ func (r *PostgresRepository) ListOrders(
 			&order.TotalAmount,
 			&order.PickerID,
 			&order.CourierID,
+			&order.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1640,6 +1646,29 @@ func (r *PostgresRepository) ChangeStatus(
 		return nil, err
 	}
 
+
+		if targetStatus == domain.OrderStatusDelivered && current != domain.OrderStatusDelivered {
+		_, err = tx.Exec(
+			ctx,
+			`
+			UPDATE inventory i
+			SET
+				quantity = GREATEST(0, i.quantity - oi.quantity),
+				reserved_quantity = GREATEST(0, i.reserved_quantity - oi.quantity),
+				updated_at = NOW()
+			FROM order_items oi
+			WHERE oi.order_id = $1
+			  AND i.product_id = oi.product_id
+			  AND i.dark_store_id = $2
+			`,
+			orderID,
+			darkStoreID,
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	// ---------------------------------------------------------
 	// Event
 	// ---------------------------------------------------------
@@ -1690,4 +1719,107 @@ func (r *PostgresRepository) ChangeStatus(
 		ctx,
 		orderID,
 	)
+}
+func (r *PostgresRepository) AdminReassignStaff(
+	ctx context.Context,
+	orderID string,
+	pickerID *string,
+	courierID *string,
+) (*domain.Order, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf("order id is required")
+	}
+
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var orderDarkStoreID string
+	err = tx.QueryRow(
+		ctx,
+		`SELECT dark_store_id::text FROM orders WHERE id = $1 FOR UPDATE`,
+		orderID,
+	).Scan(&orderDarkStoreID)
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf("order %s not found", orderID)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if pickerID != nil && *pickerID != "" {
+		var role, storeID string
+		err = tx.QueryRow(
+			ctx,
+			`SELECT role, COALESCE(home_dark_store_id::text, '') FROM users WHERE id = $1 AND is_active = TRUE`,
+			*pickerID,
+		).Scan(&role, &storeID)
+		if err == pgx.ErrNoRows {
+			return nil, fmt.Errorf("picker not found")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if role != "picker" || storeID != orderDarkStoreID {
+			return nil, fmt.Errorf("forbidden: picker is not assigned to this dark store")
+		}
+		if _, err := tx.Exec(
+			ctx,
+			`UPDATE orders SET picker_id = $2::uuid, updated_at = NOW() WHERE id = $1`,
+			orderID,
+			*pickerID,
+		);
+		 err != nil {
+			return nil, err
+		}
+	}
+	
+
+	if courierID != nil && *courierID != "" {
+		var role, storeID string
+		err = tx.QueryRow(
+			ctx,
+			`SELECT role, COALESCE(home_dark_store_id::text, '') FROM users WHERE id = $1 AND is_active = TRUE`,
+			*courierID,
+		).Scan(&role, &storeID)
+		if err == pgx.ErrNoRows {
+			return nil, fmt.Errorf("courier not found")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if role != "courier" || storeID != orderDarkStoreID {
+			return nil, fmt.Errorf("forbidden: courier is not assigned to this dark store")
+		}
+		if _, err := tx.Exec(
+			ctx,
+			`UPDATE orders SET courier_id = $2::uuid, updated_at = NOW() WHERE id = $1`,
+			orderID,
+			*courierID,
+		); err != nil {
+			return nil, err
+		}
+	}
+	
+
+	
+
+	payload, _ := json.Marshal(map[string]any{
+		"order_id":   orderID,
+		"picker_id":  pickerID,
+		"courier_id": courierID,
+	})
+	if err := appendEvent(ctx, tx, orderID, "order.staff_reassigned", payload); err != nil {
+		return nil, err
+	}
+	if err := appendOutboxEvent(ctx, tx, orderID, "order.staff_reassigned", payload); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return r.getOrderByID(ctx, orderID)
 }

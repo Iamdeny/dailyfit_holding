@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 type OrderItem struct {
 	ProductID string `json:"product_id"`
 	Quantity  int    `json:"quantity"`
@@ -24,9 +26,16 @@ type Order struct {
 	Latitude        float64     `json:"latitude"`
 	Longitude       float64     `json:"longitude"`
 	TotalAmount     float64     `json:"total_amount"`
+	CreatedAt       time.Time   `json:"created_at"`
 	Items           []OrderItem `json:"items"`
 }
 
+
 type ChangeOrderStatusRequest struct {
 	Status string `json:"status"`
+}
+
+type AdminReassignRequest struct {
+	PickerID  *string `json:"picker_id,omitempty"`
+	CourierID *string `json:"courier_id,omitempty"`
 }
