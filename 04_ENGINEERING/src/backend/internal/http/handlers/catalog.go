@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	authmiddleware "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/middleware"
 	darkstoreservice "github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/service"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/catalog/domain"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/catalog/service"
@@ -126,27 +128,22 @@ func (h *CatalogHandler) SetInventoryAdmin(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
 
-func (h *CatalogHandler) BulkSyncAdmin(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
-		return
+func writeCatalogError(w http.ResponseWriter, fallback string, err error) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		switch {
+		case strings.Contains(pgErr.ConstraintName, "barcode"):
+			writeError(w, http.StatusConflict, "Товар с таким штрихкодом уже существует в базе")
+			return
+		case strings.Contains(pgErr.ConstraintName, "external_id"):
+			writeError(w, http.StatusConflict, "Товар с таким артикулом 1С уже существует в базе")
+			return
+		default:
+			writeError(w, http.StatusConflict, "Обнаружен дубликат уникального поля")
+			return
+		}
 	}
-
-	var req domain.BulkSyncRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	if len(req.Items) == 0 {
-		writeError(w, http.StatusBadRequest, "items are required")
-		return
-	}
-
-	count, err := h.catalogService.BulkSync(r.Context(), req)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "bulk sync failed: "+err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"synced": count})
+	writeError(w, http.StatusInternalServerError, fallback+": "+err.Error())
 }
 
 func (h *CatalogHandler) UpdateProductAdmin(w http.ResponseWriter, r *http.Request) {
@@ -166,8 +163,31 @@ func (h *CatalogHandler) UpdateProductAdmin(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := h.catalogService.UpdateProduct(r.Context(), productID, req); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to update product: "+err.Error())
+		writeCatalogError(w, "failed to update product", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+func (h *CatalogHandler) BulkSyncAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	var req domain.BulkSyncRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if len(req.Items) == 0 {
+		writeError(w, http.StatusBadRequest, "items are required")
+		return
+	}
+
+	count, err := h.catalogService.BulkSync(r.Context(), req)
+	if err != nil {
+		writeCatalogError(w, "bulk sync failed", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"synced": count})
 }
