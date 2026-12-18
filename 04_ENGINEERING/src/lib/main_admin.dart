@@ -2308,42 +2308,62 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
           title: Text('Исполнители заказа ${order.shortNumber}',
               style: const TextStyle(fontWeight: FontWeight.bold)),
           content: SizedBox(
-            width: 420,
+            width: 440,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: selectedPicker,
+                  isExpanded: true,
+                  hint: Text(
+                    storePickers.isEmpty
+                        ? 'Нет сборщиков на складе (добавьте во вкладке Команда)'
+                        : 'Выберите сборщика',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
                   decoration: InputDecoration(
-                    labelText:
-                        'Сборщик (${storePickers.length} доступно на складе)',
+                    labelText: 'Сборщик (${storePickers.length} доступно)',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
                   items: storePickers
                       .map((u) => DropdownMenuItem(
-                          value: u.id,
-                          child: Text(
-                              '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})')))
+                            value: u.id,
+                            child: Text(
+                                '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})'),
+                          ))
                       .toList(),
-                  onChanged: (v) => setDialogState(() => selectedPicker = v),
+                  onChanged: storePickers.isEmpty
+                      ? null
+                      : (v) => setDialogState(() => selectedPicker = v),
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   initialValue: selectedCourier,
+                  isExpanded: true,
+                  hint: Text(
+                    storeCouriers.isEmpty
+                        ? 'Нет курьеров на складе (добавьте во вкладке Команда)'
+                        : 'Выберите курьера',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
                   decoration: InputDecoration(
-                    labelText:
-                        'Курьер (${storeCouriers.length} доступно на складе)',
+                    labelText: 'Курьер (${storeCouriers.length} доступно)',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
                   items: storeCouriers
                       .map((u) => DropdownMenuItem(
-                          value: u.id,
-                          child: Text(
-                              '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})')))
+                            value: u.id,
+                            child: Text(
+                                '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})'),
+                          ))
                       .toList(),
-                  onChanged: (v) => setDialogState(() => selectedCourier = v),
+                  onChanged: storeCouriers.isEmpty
+                      ? null
+                      : (v) => setDialogState(() => selectedCourier = v),
                 ),
               ],
             ),
@@ -2356,30 +2376,31 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
               style: ElevatedButton.styleFrom(
                   backgroundColor: WoltColors.primary,
                   foregroundColor: Colors.white),
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      setDialogState(() => isSaving = true);
-                      try {
-                        await widget.api.reassignOrderStaff(
-                          orderId: order.id,
-                          pickerId: selectedPicker,
-                          courierId: selectedCourier,
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        await loadData();
-                      } catch (e) {
-                        setDialogState(() => isSaving = false);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                                content: Text(e
-                                    .toString()
-                                    .replaceAll('Exception: ', ''))),
-                          );
-                        }
-                      }
-                    },
+              onPressed:
+                  (isSaving || (storePickers.isEmpty && storeCouriers.isEmpty))
+                      ? null
+                      : () async {
+                          setDialogState(() => isSaving = true);
+                          try {
+                            await widget.api.reassignOrderStaff(
+                              orderId: order.id,
+                              pickerId: selectedPicker,
+                              courierId: selectedCourier,
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await loadData();
+                          } catch (e) {
+                            setDialogState(() => isSaving = false);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(e
+                                        .toString()
+                                        .replaceAll('Exception: ', ''))),
+                              );
+                            }
+                          }
+                        },
               child: Text(isSaving ? 'Сохранение...' : 'Назначить'),
             ),
           ],
