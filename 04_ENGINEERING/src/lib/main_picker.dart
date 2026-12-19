@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'dart:async';
+import 'package:flutter/services.dart';
 
 void main() {
   runApp(const DailyFoodPickerApp());
@@ -312,24 +314,74 @@ class PickerDashboardScreenState extends State<PickerDashboardScreen> {
   List<PickerOrder> allOrders = [];
   bool isLoading = true;
   bool isActionLoading = false;
+  Timer? pollTimer;
 
   @override
   void initState() {
     super.initState();
     loadOrders();
+    pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && !isActionLoading) {
+        loadOrders(silent: true);
+      }
+    });
   }
 
-  Future<void> loadOrders() async {
-    setState(() => isLoading = true);
+  @override
+  void dispose() {
+    pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadOrders({bool silent = false}) async {
+    if (!silent) {
+      setState(() => isLoading = true);
+    }
     try {
       final list = await widget.api.fetchOrders();
+
+      // Сохраняем уже проставленные сборщиком галочки при фоновом обновлении
+      final pickedMap = <String, Set<String>>{};
+      for (final oldOrder in allOrders) {
+        pickedMap[oldOrder.id] = oldOrder.items
+            .where((i) => i.isPicked)
+            .map((i) => i.productId)
+            .toSet();
+      }
+      for (final newOrder in list) {
+        final savedIds = pickedMap[newOrder.id];
+        if (savedIds != null) {
+          for (final item in newOrder.items) {
+            if (savedIds.contains(item.productId)) {
+              item.isPicked = true;
+            }
+          }
+        }
+      }
+
+      // Виброотклик, если прилетел новый заказ в статусе confirmed
+      final oldNewCount = allOrders
+          .where((o) => o.status == 'confirmed' || o.status == 'created')
+          .length;
+      final incomingNewCount = list
+          .where((o) => o.status == 'confirmed' || o.status == 'created')
+          .length;
+      if (silent && incomingNewCount > oldNewCount) {
+        const MethodChannel('dailyfood/alerts').invokeMethod('newOrderAlert');
+        if (mounted) {
+          // ваш SnackBar с баннером
+        }
+      }
+
+      if (!mounted) return;
       setState(() {
         allOrders = list;
         isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
-      if (mounted) {
+      if (!silent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
       }
