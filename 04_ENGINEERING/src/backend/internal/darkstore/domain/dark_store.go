@@ -9,6 +9,8 @@ type DarkStore struct {
 	DistanceMeters  float64 `json:"distance_meters,omitempty"`
 	DeliveryRadiusM int     `json:"delivery_radius_m"`
 	IsActive        bool    `json:"is_active"`
+	OpenTime        string  `json:"open_time"`
+	CloseTime       string  `json:"close_time"`
 }
 
 type CreateDarkStoreRequest struct {
@@ -18,6 +20,8 @@ type CreateDarkStoreRequest struct {
 	Longitude       float64 `json:"longitude"`
 	DeliveryRadiusM int     `json:"delivery_radius_m"`
 	IsActive        *bool   `json:"is_active,omitempty"`
+	OpenTime        string  `json:"open_time"`
+	CloseTime       string  `json:"close_time"`
 }
 
 type UpdateDarkStoreRequest struct {
@@ -27,4 +31,6 @@ type UpdateDarkStoreRequest struct {
 	Longitude       float64 `json:"longitude"`
 	DeliveryRadiusM int     `json:"delivery_radius_m"`
 	IsActive        bool    `json:"is_active"`
+	OpenTime        string  `json:"open_time"`
+	CloseTime       string  `json:"close_time"`
 }

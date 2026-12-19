@@ -32,11 +32,23 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 			ST_X(ds.location::geometry) AS longitude,
 			ST_Distance(ds.location, up.point) AS distance_meters,
 			ds.delivery_radius_m,
-			ds.is_active
+			ds.is_active,
+			ds.open_time,
+			ds.close_time
 		FROM dark_stores ds
 		CROSS JOIN user_point up
-		WHERE ds.is_active = TRUE
+				WHERE ds.is_active = TRUE
 			AND ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
+			AND (
+				CASE
+					WHEN ds.open_time <= ds.close_time THEN
+						TO_CHAR(NOW() AT TIME ZONE 'Asia/Yakutsk', 'HH24:MI') >= ds.open_time
+						AND TO_CHAR(NOW() AT TIME ZONE 'Asia/Yakutsk', 'HH24:MI') < ds.close_time
+					ELSE
+						TO_CHAR(NOW() AT TIME ZONE 'Asia/Yakutsk', 'HH24:MI') >= ds.open_time
+						OR TO_CHAR(NOW() AT TIME ZONE 'Asia/Yakutsk', 'HH24:MI') < ds.close_time
+				END
+			)
 		ORDER BY ds.location <-> up.point
 		LIMIT 1;
 	`
@@ -51,6 +63,8 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 		&store.DistanceMeters,
 		&store.DeliveryRadiusM,
 		&store.IsActive,
+		&store.OpenTime,
+		&store.CloseTime,
 	)
 	if err == pgx.ErrNoRows {
 		return nil, nil
@@ -70,7 +84,9 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			ST_Y(location::geometry) AS latitude,
 			ST_X(location::geometry) AS longitude,
 			delivery_radius_m,
-			is_active
+			is_active,
+			open_time,
+			close_time
 		FROM dark_stores
 		ORDER BY created_at DESC;
 	`
@@ -92,6 +108,8 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			&s.Longitude,
 			&s.DeliveryRadiusM,
 			&s.IsActive,
+			&s.OpenTime,
+			&s.CloseTime,
 		); err != nil {
 			return nil, err
 		}
@@ -106,9 +124,18 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 		isActive = *req.IsActive
 	}
 
+	openTime := req.OpenTime
+	if openTime == "" {
+		openTime = "08:00"
+	}
+	closeTime := req.CloseTime
+	if closeTime == "" {
+		closeTime = "23:00"
+	}
+
 	const query = `
-		INSERT INTO dark_stores (name, address, location, delivery_radius_m, is_active)
-		VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5, $6)
+		INSERT INTO dark_stores (name, address, location, delivery_radius_m, is_active, open_time, close_time)
+		VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5, $6, $7, $8)
 		RETURNING
 			id,
 			name,
@@ -116,7 +143,9 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 			ST_Y(location::geometry) AS latitude,
 			ST_X(location::geometry) AS longitude,
 			delivery_radius_m,
-			is_active;
+			is_active,
+			open_time,
+			close_time;
 	`
 
 	var s domain.DarkStore
@@ -129,6 +158,8 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 		req.Longitude,
 		req.DeliveryRadiusM,
 		isActive,
+		openTime,
+		closeTime,
 	).Scan(
 		&s.ID,
 		&s.Name,
@@ -137,6 +168,8 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 		&s.Longitude,
 		&s.DeliveryRadiusM,
 		&s.IsActive,
+		&s.OpenTime,
+		&s.CloseTime,
 	)
 	if err != nil {
 		return nil, err
@@ -153,6 +186,8 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 			location = ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography,
 			delivery_radius_m = $6,
 			is_active = $7,
+			open_time = COALESCE(NULLIF($8, ''), open_time),
+			close_time = COALESCE(NULLIF($9, ''), close_time),
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING
@@ -162,7 +197,9 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 			ST_Y(location::geometry) AS latitude,
 			ST_X(location::geometry) AS longitude,
 			delivery_radius_m,
-			is_active;
+			is_active,
+			open_time,
+			close_time;
 	`
 
 	var s domain.DarkStore
@@ -176,6 +213,8 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 		req.Longitude,
 		req.DeliveryRadiusM,
 		req.IsActive,
+		req.OpenTime,
+		req.CloseTime,
 	).Scan(
 		&s.ID,
 		&s.Name,
@@ -184,6 +223,8 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 		&s.Longitude,
 		&s.DeliveryRadiusM,
 		&s.IsActive,
+		&s.OpenTime,
+		&s.CloseTime,
 	)
 	if err == pgx.ErrNoRows {
 		return nil, ErrDarkStoreNotFound

@@ -65,6 +65,8 @@ class AdminApi {
     required double longitude,
     required int radiusM,
     required bool isActive,
+    String openTime = '08:00',
+    String closeTime = '23:00',
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/admin/dark-stores'),
@@ -76,6 +78,8 @@ class AdminApi {
         'longitude': longitude,
         'delivery_radius_m': radiusM,
         'is_active': isActive,
+        'open_time': openTime,
+        'close_time': closeTime,
       }),
     );
     if (res.statusCode != 201 && res.statusCode != 200) {
@@ -94,6 +98,8 @@ class AdminApi {
         'longitude': store.longitude,
         'delivery_radius_m': store.deliveryRadiusM,
         'is_active': store.isActive,
+        'open_time': store.openTime,
+        'close_time': store.closeTime,
       }),
     );
     if (res.statusCode != 200) {
@@ -291,6 +297,8 @@ class DarkStoreModel {
   final double longitude;
   final int deliveryRadiusM;
   final bool isActive;
+  final String openTime;
+  final String closeTime;
 
   DarkStoreModel({
     required this.id,
@@ -300,6 +308,8 @@ class DarkStoreModel {
     required this.longitude,
     required this.deliveryRadiusM,
     required this.isActive,
+    this.openTime = '08:00',
+    this.closeTime = '23:00',
   });
 
   factory DarkStoreModel.fromJson(Map<String, dynamic> json) {
@@ -311,6 +321,12 @@ class DarkStoreModel {
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       deliveryRadiusM: (json['delivery_radius_m'] as num?)?.toInt() ?? 5000,
       isActive: json['is_active'] == true,
+      openTime: json['open_time']?.toString().isNotEmpty == true
+          ? json['open_time'].toString()
+          : '08:00',
+      closeTime: json['close_time']?.toString().isNotEmpty == true
+          ? json['close_time'].toString()
+          : '23:00',
     );
   }
 }
@@ -806,6 +822,9 @@ class DarkStoresTab extends StatelessWidget {
         text: (existing?.longitude ?? 113.9809).toString());
     final radiusCtrl = TextEditingController(
         text: (existing?.deliveryRadiusM ?? 5000).toString());
+    final openCtrl = TextEditingController(text: existing?.openTime ?? '08:00');
+    final closeCtrl =
+        TextEditingController(text: existing?.closeTime ?? '23:00');
     bool isActive = existing?.isActive ?? true;
     bool isSaving = false;
 
@@ -864,6 +883,34 @@ class DarkStoresTab extends StatelessWidget {
                         labelText: 'Радиус доставки (м)',
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12)))),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: openCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Открытие (ЧЧ:ММ)',
+                          hintText: '08:00',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: closeCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Закрытие (ЧЧ:ММ)',
+                          hintText: '23:00',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -891,23 +938,35 @@ class DarkStoresTab extends StatelessWidget {
                         final lat = double.parse(latCtrl.text.trim());
                         final lon = double.parse(lonCtrl.text.trim());
                         final radius = int.parse(radiusCtrl.text.trim());
+                        final openT = openCtrl.text.trim().isEmpty
+                            ? '08:00'
+                            : openCtrl.text.trim();
+                        final closeT = closeCtrl.text.trim().isEmpty
+                            ? '23:00'
+                            : closeCtrl.text.trim();
                         if (existing == null) {
                           await api.createDarkStore(
-                              name: nameCtrl.text.trim(),
-                              address: addressCtrl.text.trim(),
-                              latitude: lat,
-                              longitude: lon,
-                              radiusM: radius,
-                              isActive: isActive);
+                            name: nameCtrl.text.trim(),
+                            address: addressCtrl.text.trim(),
+                            latitude: lat,
+                            longitude: lon,
+                            radiusM: radius,
+                            isActive: isActive,
+                            openTime: openT,
+                            closeTime: closeT,
+                          );
                         } else {
                           await api.updateDarkStore(DarkStoreModel(
-                              id: existing.id,
-                              name: nameCtrl.text.trim(),
-                              address: addressCtrl.text.trim(),
-                              latitude: lat,
-                              longitude: lon,
-                              deliveryRadiusM: radius,
-                              isActive: isActive));
+                            id: existing.id,
+                            name: nameCtrl.text.trim(),
+                            address: addressCtrl.text.trim(),
+                            latitude: lat,
+                            longitude: lon,
+                            deliveryRadiusM: radius,
+                            isActive: isActive,
+                            openTime: openT,
+                            closeTime: closeT,
+                          ));
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                         await onChanged();
@@ -968,7 +1027,7 @@ class DarkStoresTab extends StatelessWidget {
                               fontSize: 17, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
                       Text(
-                          '${store.address} • Радиус: ${store.deliveryRadiusM} м',
+                          '${store.address} • Радиус: ${store.deliveryRadiusM} м • Режим: ${store.openTime}–${store.closeTime}',
                           style:
                               const TextStyle(color: WoltColors.textSecondary)),
                     ],
@@ -979,13 +1038,16 @@ class DarkStoresTab extends StatelessWidget {
                   activeThumbColor: WoltColors.primary,
                   onChanged: (v) async {
                     await api.updateDarkStore(DarkStoreModel(
-                        id: store.id,
-                        name: store.name,
-                        address: store.address,
-                        latitude: store.latitude,
-                        longitude: store.longitude,
-                        deliveryRadiusM: store.deliveryRadiusM,
-                        isActive: v));
+                      id: store.id,
+                      name: store.name,
+                      address: store.address,
+                      latitude: store.latitude,
+                      longitude: store.longitude,
+                      deliveryRadiusM: store.deliveryRadiusM,
+                      isActive: v,
+                      openTime: store.openTime,
+                      closeTime: store.closeTime,
+                    ));
                     await onChanged();
                   },
                 ),
@@ -1055,12 +1117,57 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
     }
   }
 
+  Future<void> toggleProductSnooze(AdminProductModel p, bool active) async {
+    try {
+      await widget.api.updateProduct(AdminProductModel(
+        id: p.id,
+        externalId: p.externalId,
+        barcode: p.barcode,
+        name: p.name,
+        description: p.description,
+        category: p.category,
+        price: p.price,
+        imageUrl: p.imageUrl,
+        quantity: p.quantity,
+        isActive: active,
+      ));
+      await loadProducts();
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              active
+                  ? '«${p.name}» возвращен на витрину'
+                  : '«${p.name}» поставлен на паузу (в стоп)',
+            ),
+            backgroundColor:
+                active ? WoltColors.statusReadyText : WoltColors.textMain,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
   int get zeroStockCount => products.where((p) => p.quantity == 0).length;
+  int get hiddenCount => products.where((p) => !p.isActive).length;
 
   List<String> get categories {
-    final set = <String>{'Все', 'В стопе ($zeroStockCount)'};
+    final set = <String>{
+      'Все',
+      'В стопе ($zeroStockCount)',
+      'Скрытые ($hiddenCount)'
+    };
     for (final p in products) {
-      if (p.category.isNotEmpty) set.add(p.category);
+      if (p.category.isNotEmpty) {
+        set.add(p.category);
+      }
     }
     return set.toList();
   }
@@ -1075,6 +1182,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
       if (!matchesSearch) return false;
       if (selectedCategory == 'Все') return true;
       if (selectedCategory.startsWith('В стопе')) return p.quantity == 0;
+      if (selectedCategory.startsWith('Скрытые')) return !p.isActive;
       return p.category == selectedCategory;
     }).toList();
   }
@@ -1351,7 +1459,9 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                           children: categories.map((cat) {
                             final selected = cat.startsWith('В стопе')
                                 ? selectedCategory.startsWith('В стопе')
-                                : selectedCategory == cat;
+                                : cat.startsWith('Скрытые')
+                                    ? selectedCategory.startsWith('Скрытые')
+                                    : selectedCategory == cat;
                             return Padding(
                               padding: const EdgeInsets.only(right: 8),
                               child: ChoiceChip(
@@ -1394,6 +1504,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: WoltColors.textSecondary))),
+                      SizedBox(width: 68),
                       SizedBox(
                           width: 130,
                           child: Text('ОСТАТОК (ШТ)',
@@ -1533,6 +1644,18 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                                               fontSize: 15,
                                               fontWeight: FontWeight.w600)),
                                     ),
+                                    Tooltip(
+                                      message: p.isActive
+                                          ? 'Активен на витрине (нажмите, чтобы скрыть)'
+                                          : 'На паузе (нажмите, чтобы вернуть)',
+                                      child: Switch(
+                                        value: p.isActive,
+                                        activeThumbColor: WoltColors.primary,
+                                        onChanged: (val) =>
+                                            toggleProductSnooze(p, val),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
                                     SizedBox(
                                       width: 130,
                                       child: InlineStockField(
