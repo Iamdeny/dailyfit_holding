@@ -16,6 +16,12 @@ type Repository interface {
 		request domain.CreateOrderRequest,
 	) (*domain.Order, error)
 
+	GetAdminInsights(
+		ctx context.Context, 
+		darkStoreID string, 
+		days int,
+		) (*domain.InsightsResponse, error)
+
 	CancelOrder(
 		ctx context.Context,
 		orderID string,
@@ -192,4 +198,13 @@ func (s *OrderService) AdminReassignStaff(
 ) (*domain.Order, error) {
 	order, err := s.repo.AdminReassignStaff(ctx, orderID, pickerID, courierID)
 	return order, s.wrapRepoError(err)
+}
+
+func (s *OrderService) GetAdminInsights(
+	ctx context.Context,
+	darkStoreID string,
+	days int,
+) (*domain.InsightsResponse, error) {
+	insights, err := s.repo.GetAdminInsights(ctx, darkStoreID, days)
+	return insights, s.wrapRepoError(err)
 }

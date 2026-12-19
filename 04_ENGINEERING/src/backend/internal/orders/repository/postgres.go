@@ -1823,3 +1823,83 @@ func (r *PostgresRepository) AdminReassignStaff(
 	}
 	return r.getOrderByID(ctx, orderID)
 }
+
+
+func (r *PostgresRepository) GetAdminInsights(
+	ctx context.Context,
+	darkStoreID string,
+	days int,
+) (*domain.InsightsResponse, error) {
+	var res domain.InsightsResponse
+
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT
+			COALESCE(SUM(total_amount) FILTER (WHERE status = 'delivered'), 0)::float8,
+			COALESCE(SUM(total_amount) FILTER (WHERE status NOT IN ('delivered', 'cancelled')), 0)::float8,
+			COUNT(*) FILTER (WHERE status = 'delivered')::int,
+			COUNT(*) FILTER (WHERE status NOT IN ('delivered', 'cancelled'))::int,
+			COUNT(*) FILTER (WHERE status = 'cancelled')::int,
+			COALESCE(SUM(total_amount) FILTER (WHERE status = 'cancelled'), 0)::float8
+		FROM orders
+		WHERE ($1 = '' OR dark_store_id::text = $1)
+		  AND ($2 <= 0 OR created_at >= NOW() - ($2 * INTERVAL '1 day'))
+		`,
+		darkStoreID,
+		days,
+	).Scan(
+		&res.DeliveredRevenue,
+		&res.ActiveRevenue,
+		&res.DeliveredCount,
+		&res.ActiveCount,
+		&res.CancelledCount,
+		&res.CancelledAmount,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if res.DeliveredCount > 0 {
+		res.AverageCheck = res.DeliveredRevenue / float64(res.DeliveredCount)
+	}
+	totalOrders := res.DeliveredCount + res.ActiveCount + res.CancelledCount
+	if totalOrders > 0 {
+		res.CancelRatePct = (float64(res.CancelledCount) / float64(totalOrders)) * 100
+	}
+
+	rows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			oi.product_id::text,
+			MAX(oi.product_name),
+			COALESCE(SUM(oi.quantity), 0)::int AS qty,
+			COALESCE(SUM(oi.total_price), 0)::float8 AS rev
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		WHERE o.status <> 'cancelled'
+		  AND ($1 = '' OR o.dark_store_id::text = $1)
+		  AND ($2 <= 0 OR o.created_at >= NOW() - ($2 * INTERVAL '1 day'))
+		GROUP BY oi.product_id
+		ORDER BY qty DESC, rev DESC
+		LIMIT 5
+		`,
+		darkStoreID,
+		days,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res.TopProducts = make([]domain.TopProductStat, 0)
+	for rows.Next() {
+		var item domain.TopProductStat
+		if err := rows.Scan(&item.ProductID, &item.Name, &item.Quantity, &item.Revenue); err != nil {
+			return nil, err
+		}
+		res.TopProducts = append(res.TopProducts, item)
+	}
+	return &res, rows.Err()
+}

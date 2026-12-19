@@ -39,3 +39,22 @@ type AdminReassignRequest struct {
 	PickerID  *string `json:"picker_id,omitempty"`
 	CourierID *string `json:"courier_id,omitempty"`
 }
+
+type TopProductStat struct {
+	ProductID string  `json:"product_id"`
+	Name      string  `json:"name"`
+	Quantity  int     `json:"quantity"`
+	Revenue   float64 `json:"revenue"`
+}
+
+type InsightsResponse struct {
+	DeliveredRevenue float64          `json:"delivered_revenue"`
+	ActiveRevenue    float64          `json:"active_revenue"`
+	DeliveredCount   int              `json:"delivered_count"`
+	ActiveCount      int              `json:"active_count"`
+	CancelledCount   int              `json:"cancelled_count"`
+	CancelledAmount  float64          `json:"cancelled_amount"`
+	AverageCheck     float64          `json:"average_check"`
+	CancelRatePct    float64          `json:"cancel_rate_pct"`
+	TopProducts      []TopProductStat `json:"top_products"`
+}

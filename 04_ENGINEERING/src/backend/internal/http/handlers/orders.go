@@ -317,3 +317,31 @@ func (h *OrderHandler) AdminReassignStaff(w http.ResponseWriter, r *http.Request
 
 	writeJSON(w, http.StatusOK, order)
 }
+
+func (h *OrderHandler) GetAdminInsights(w http.ResponseWriter, r *http.Request) {
+	_, actorRole, ok := h.extractActor(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if actorRole != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
+	darkStoreID := r.URL.Query().Get("dark_store_id")
+	days := 0
+	if val := r.URL.Query().Get("days"); val != "" {
+		if parsed, err := strconv.Atoi(val); err == nil && parsed >= 0 {
+			days = parsed
+		}
+	}
+
+	insights, err := h.orderService.GetAdminInsights(r.Context(), darkStoreID, days)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, insights)
+}
