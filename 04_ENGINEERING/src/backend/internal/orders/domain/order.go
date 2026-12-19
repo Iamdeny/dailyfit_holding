@@ -3,7 +3,8 @@ package domain
 import "time"
 
 type OrderItem struct {
-	ProductID string `json:"product_id"`
+	ProductID   string  `json:"product_id"`
+	ProductName string  `json:"product_name"`
 	Quantity  int    `json:"quantity"`
 }
 

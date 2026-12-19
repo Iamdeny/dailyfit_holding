@@ -1426,11 +1426,12 @@ func (r *PostgresRepository) loadOrderItems(
 	ctx context.Context,
 	order *domain.Order,
 ) error {
-	rows, err := r.db.Query(
+		rows, err := r.db.Query(
 		ctx,
 		`
 		SELECT
 			product_id::text,
+			COALESCE(product_name, ''),
 			quantity
 		FROM order_items
 		WHERE order_id = $1
@@ -1438,6 +1439,7 @@ func (r *PostgresRepository) loadOrderItems(
 		`,
 		order.ID,
 	)
+
 	if err != nil {
 		return err
 	}
@@ -1451,12 +1453,14 @@ func (r *PostgresRepository) loadOrderItems(
 	for rows.Next() {
 		var item domain.OrderItem
 
-		if err := rows.Scan(
+				if err := rows.Scan(
 			&item.ProductID,
+			&item.ProductName,
 			&item.Quantity,
 		); err != nil {
 			return err
 		}
+
 
 		order.Items = append(
 			order.Items,
