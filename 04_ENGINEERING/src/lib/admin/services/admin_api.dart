@@ -281,4 +281,15 @@ class AdminApi {
     final data = jsonDecode(utf8.decode(res.bodyBytes));
     return OrderDetailsModel.fromJson(data);
   }
+
+  Future<Map<String, dynamic>> fetchStaffStats(String userId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/admin/users/$userId/stats'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Не удалось загрузить статистику сотрудника');
+    }
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  }
 }

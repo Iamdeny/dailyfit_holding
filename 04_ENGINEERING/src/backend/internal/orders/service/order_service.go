@@ -78,6 +78,12 @@ type Repository interface {
 		pickerID *string,
 		courierID *string,
 		) (*domain.Order, error)
+		
+	GetStaffStats(
+		ctx context.Context, 
+		staffID string,
+		) (*domain.StaffStatsResponse, error)
+		
 	}
 		
 type OrderService struct {
@@ -225,4 +231,12 @@ func (s *OrderService) GetOrderDetails(
 ) (*domain.OrderDetailsResponse, error) {
 	details, err := s.repo.GetOrderDetails(ctx, orderID, actorUserID, actorRole)
 	return details, s.wrapRepoError(err)
+}
+
+func (s *OrderService) GetStaffStats(
+	ctx context.Context,
+	staffID string,
+) (*domain.StaffStatsResponse, error) {
+	stats, err := s.repo.GetStaffStats(ctx, staffID)
+	return stats, s.wrapRepoError(err)
 }

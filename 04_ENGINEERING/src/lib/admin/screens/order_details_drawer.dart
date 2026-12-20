@@ -17,6 +17,7 @@ class OrderDetailsDrawer extends StatefulWidget {
   final VoidCallback onOpenStatus;
   final VoidCallback onOpenReassign;
   final VoidCallback? onCancel;
+  final Set<String>? eventFilter;
 
   const OrderDetailsDrawer({
     super.key,
@@ -33,6 +34,7 @@ class OrderDetailsDrawer extends StatefulWidget {
     required this.onOpenStatus,
     required this.onOpenReassign,
     this.onCancel,
+    this.eventFilter,
   });
 
   @override
@@ -168,9 +170,11 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                             Text('Даркстор: ${widget.storeName}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 14)),
-                            const SizedBox(height: 6),
-                            Text('Клиент: ${widget.clientInfo}',
-                                style: const TextStyle(fontSize: 13)),
+                            if (widget.clientInfo.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text('Клиент: ${widget.clientInfo}',
+                                  style: const TextStyle(fontSize: 13)),
+                            ],
                             const SizedBox(height: 4),
                             Text('Адрес: ${o.address}',
                                 style: const TextStyle(fontSize: 13)),
@@ -279,14 +283,22 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                             style: TextStyle(color: WoltColors.textSecondary))
                       else
                         ...() {
-                          final uniqueTimeline = <OrderTimelineItem>[];
-                          for (final ev in details!.timeline) {
-                            if (uniqueTimeline.isEmpty ||
-                                uniqueTimeline.last.eventType != ev.eventType) {
-                              uniqueTimeline.add(ev);
+                          final filteredEvents = widget.eventFilter == null
+                              ? details!.timeline
+                              : details!.timeline
+                                  .where((e) =>
+                                      widget.eventFilter!.contains(e.eventType))
+                                  .toList();
+
+                          final uniqueEvents = <OrderTimelineItem>[];
+                          for (final ev in filteredEvents) {
+                            if (uniqueEvents.isEmpty ||
+                                uniqueEvents.last.eventType != ev.eventType) {
+                              uniqueEvents.add(ev);
                             }
                           }
-                          return uniqueTimeline.map((ev) => Padding(
+
+                          return uniqueEvents.map((ev) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: Row(
                                   children: [

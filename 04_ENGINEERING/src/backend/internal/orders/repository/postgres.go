@@ -2091,3 +2091,70 @@ func (r *PostgresRepository) GetOrderDetails(
 	return res, nil
 }
 
+func (r *PostgresRepository) GetStaffStats(
+	ctx context.Context,
+	staffID string,
+) (*domain.StaffStatsResponse, error) {
+	if staffID == "" {
+		return nil, fmt.Errorf("staff id is required")
+	}
+
+	res := &domain.StaffStatsResponse{
+		UserID:       staffID,
+		RecentOrders: make([]domain.StaffRecentOrder, 0),
+	}
+
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT
+			COUNT(*) FILTER (WHERE picker_id::text = $1 AND status IN ('ready', 'courier_assigned', 'delivering', 'delivered') AND created_at >= NOW() - INTERVAL '24 hours')::int,
+			COUNT(*) FILTER (WHERE picker_id::text = $1 AND status IN ('ready', 'courier_assigned', 'delivering', 'delivered'))::int,
+			COUNT(*) FILTER (WHERE courier_id::text = $1 AND status = 'delivered' AND created_at >= NOW() - INTERVAL '24 hours')::int,
+			COUNT(*) FILTER (WHERE courier_id::text = $1 AND status = 'delivered')::int,
+			COALESCE(SUM(total_amount) FILTER (WHERE courier_id::text = $1 AND status = 'delivered'), 0)::float8
+		FROM orders
+		WHERE picker_id::text = $1 OR courier_id::text = $1
+		`,
+		staffID,
+	).Scan(
+		&res.PickedToday,
+		&res.PickedTotal,
+		&res.DeliveredToday,
+		&res.DeliveredTotal,
+		&res.DeliveredSum,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			id::text,
+			status,
+			delivery_address,
+			total_amount::float8,
+			created_at
+		FROM orders
+		WHERE picker_id::text = $1 OR courier_id::text = $1
+		ORDER BY created_at DESC
+		LIMIT 10
+		`,
+		staffID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var item domain.StaffRecentOrder
+		if err := rows.Scan(&item.ID, &item.Status, &item.Address, &item.TotalAmount, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		res.RecentOrders = append(res.RecentOrders, item)
+	}
+	return res, rows.Err()
+}

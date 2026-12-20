@@ -84,3 +84,21 @@ type OrderDetailsResponse struct {
 	Items    []OrderDetailItem    `json:"items"`
 	Timeline []OrderTimelineEvent `json:"timeline"`
 }
+
+type StaffRecentOrder struct {
+	ID          string    `json:"id"`
+	Status      string    `json:"status"`
+	Address     string    `json:"address"`
+	TotalAmount float64   `json:"total_amount"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type StaffStatsResponse struct {
+	UserID         string             `json:"user_id"`
+	PickedToday    int                `json:"picked_today"`
+	PickedTotal    int                `json:"picked_total"`
+	DeliveredToday int                `json:"delivered_today"`
+	DeliveredTotal int                `json:"delivered_total"`
+	DeliveredSum   float64            `json:"delivered_sum"`
+	RecentOrders   []StaffRecentOrder `json:"recent_orders"`
+}

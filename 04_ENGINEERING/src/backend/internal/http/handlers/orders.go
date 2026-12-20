@@ -369,3 +369,21 @@ func (h *OrderHandler) GetOrderDetails(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, details)
 }
+
+	func (h *OrderHandler) GetStaffStats(w http.ResponseWriter, r *http.Request) {
+	role, ok := authmiddleware.Role(r.Context())
+	if !ok || role.String() != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
+	staffID := chi.URLParam(r, "id")
+	stats, err := h.orderService.GetStaffStats(r.Context(), staffID)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, stats)
+}
+

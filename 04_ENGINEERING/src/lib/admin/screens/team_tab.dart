@@ -3,6 +3,7 @@ import '../../core/theme/wolt_colors.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
 import 'dart:async';
+import 'staff_profile_drawer.dart';
 
 class TeamTab extends StatefulWidget {
   final AdminApi api;
@@ -18,6 +19,7 @@ class TeamTabState extends State<TeamTab> {
   List<AdminUserModel> users = [];
   bool isLoading = true;
   String roleFilter = 'all';
+  AdminUserModel? selectedUser;
   Timer? pollTimer;
 
   @override
@@ -44,6 +46,10 @@ class TeamTabState extends State<TeamTab> {
       if (!mounted) return;
       setState(() {
         users = list;
+        if (selectedUser != null) {
+          final found = list.where((u) => u.id == selectedUser!.id);
+          selectedUser = found.isNotEmpty ? found.first : null;
+        }
         isLoading = false;
       });
     } catch (e) {
@@ -251,184 +257,232 @@ class TeamTabState extends State<TeamTab> {
   Widget build(BuildContext context) {
     final visible = filteredUsers;
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: WoltColors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('Команда и доступы',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        actions: [
-          IconButton(
-              icon: const Icon(Icons.refresh, color: WoltColors.primary),
-              onPressed: loadUsers),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: WoltColors.primary,
-                  foregroundColor: Colors.white),
-              onPressed: () => openStaffDialog(),
-              icon: const Icon(Icons.person_add_alt_1, size: 18),
-              label: const Text('Добавить сотрудника'),
+    return Row(
+      children: [
+        Expanded(
+          child: Scaffold(
+            appBar: AppBar(
+              backgroundColor: WoltColors.surface,
+              surfaceTintColor: Colors.transparent,
+              title: const Text('Команда и доступы',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              actions: [
+                IconButton(
+                    icon: const Icon(Icons.refresh, color: WoltColors.primary),
+                    onPressed: loadUsers),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: WoltColors.primary,
+                        foregroundColor: Colors.white),
+                    onPressed: () => openStaffDialog(),
+                    icon: const Icon(Icons.person_add_alt_1, size: 18),
+                    label: const Text('Добавить сотрудника'),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            color: WoltColors.surface,
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
-            child: Wrap(
-              spacing: 8,
+            body: Column(
               children: [
-                buildFilterChip('Все (${users.length})', 'all'),
-                buildFilterChip('Заявки ($pendingCount)', 'pending'),
-                buildFilterChip('Сборщики', 'picker'),
-                buildFilterChip('Курьеры', 'courier'),
-                buildFilterChip('Администраторы', 'admin'),
-                buildFilterChip('Клиенты', 'customer'),
+                Container(
+                  width: double.infinity,
+                  color: WoltColors.surface,
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      buildFilterChip('Все (${users.length})', 'all'),
+                      buildFilterChip('Заявки ($pendingCount)', 'pending'),
+                      buildFilterChip('Сборщики', 'picker'),
+                      buildFilterChip('Курьеры', 'courier'),
+                      buildFilterChip('Администраторы', 'admin'),
+                      buildFilterChip('Клиенты', 'customer'),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: WoltColors.border),
+                Expanded(
+                  child: isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(24),
+                          itemCount: visible.length,
+                          separatorBuilder: (ctx, idx) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final u = visible[index];
+                            final isStaff = u.role != 'customer';
+                            final isSelected = selectedUser?.id == u.id;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => setState(() => selectedUser = u),
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: WoltColors.surface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? WoltColors.primary
+                                        : WoltColors.border,
+                                    width: isSelected ? 2 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: isStaff
+                                            ? WoltColors.primaryLight
+                                            : WoltColors.background,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Icon(
+                                        u.role == 'courier'
+                                            ? Icons.delivery_dining_outlined
+                                            : u.role == 'picker'
+                                                ? Icons.shopping_bag_outlined
+                                                : u.role == 'admin'
+                                                    ? Icons
+                                                        .admin_panel_settings_outlined
+                                                    : Icons.person_outline,
+                                        color: isStaff
+                                            ? WoltColors.primary
+                                            : WoltColors.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 4,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              Text(
+                                                u.name.isEmpty
+                                                    ? 'Без имени'
+                                                    : u.name,
+                                                style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight:
+                                                        FontWeight.bold),
+                                              ),
+                                              if (isStaff && !u.isActive)
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xFFFFF4E5),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: const Text(
+                                                    'Ожидает активации',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: Color(0xFFB76E00),
+                                                    ),
+                                                  ),
+                                                ),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: isStaff
+                                                      ? WoltColors.primaryLight
+                                                      : WoltColors.background,
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  roleLabel(u.role),
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isStaff
+                                                        ? WoltColors.primary
+                                                        : WoltColors
+                                                            .textSecondary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${formatPhone(u.phone)}${u.role == 'picker' || u.role == 'courier' ? ' • ${storeNameById(u.homeDarkStoreId)}' : ''}',
+                                            style: const TextStyle(
+                                                fontSize: 13,
+                                                color:
+                                                    WoltColors.textSecondary),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Switch(
+                                      value: u.isActive,
+                                      activeThumbColor: WoltColors.primary,
+                                      onChanged: (val) async {
+                                        await widget.api.upsertStaff(
+                                          phone: u.phone,
+                                          name: u.name,
+                                          role: u.role,
+                                          isActive: val,
+                                          homeDarkStoreId: u.homeDarkStoreId,
+                                        );
+                                        await loadUsers();
+                                      },
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.edit_outlined,
+                                          color: WoltColors.textSecondary),
+                                      onPressed: () =>
+                                          openStaffDialog(existing: u),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
               ],
             ),
           ),
-          const Divider(height: 1, color: WoltColors.border),
-          Expanded(
-            child: isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : ListView.separated(
-                    padding: const EdgeInsets.all(24),
-                    itemCount: visible.length,
-                    separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final u = visible[index];
-                      final isStaff = u.role != 'customer';
-                      return Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: WoltColors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: WoltColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: isStaff
-                                    ? WoltColors.primaryLight
-                                    : WoltColors.background,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                u.role == 'courier'
-                                    ? Icons.delivery_dining_outlined
-                                    : u.role == 'picker'
-                                        ? Icons.shopping_bag_outlined
-                                        : u.role == 'admin'
-                                            ? Icons
-                                                .admin_panel_settings_outlined
-                                            : Icons.person_outline,
-                                color: isStaff
-                                    ? WoltColors.primary
-                                    : WoltColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        u.name.isEmpty ? 'Без имени' : u.name,
-                                        style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      if (isStaff && !u.isActive) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFFF4E5),
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: const Text(
-                                            'Ожидает активации',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFFB76E00),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: isStaff
-                                              ? WoltColors.primaryLight
-                                              : WoltColors.background,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          roleLabel(u.role),
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: isStaff
-                                                ? WoltColors.primary
-                                                : WoltColors.textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${formatPhone(u.phone)}${u.role == 'picker' || u.role == 'courier' ? ' • ${storeNameById(u.homeDarkStoreId)}' : ''}',
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        color: WoltColors.textSecondary),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch(
-                              value: u.isActive,
-                              activeThumbColor: WoltColors.primary,
-                              onChanged: (val) async {
-                                await widget.api.upsertStaff(
-                                  phone: u.phone,
-                                  name: u.name,
-                                  role: u.role,
-                                  isActive: val,
-                                  homeDarkStoreId: u.homeDarkStoreId,
-                                );
-                                await loadUsers();
-                              },
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.edit_outlined,
-                                  color: WoltColors.textSecondary),
-                              onPressed: () => openStaffDialog(existing: u),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+        ),
+        if (selectedUser != null) ...[
+          const VerticalDivider(width: 1, color: WoltColors.border),
+          SizedBox(
+            width: 390,
+            child: StaffProfileDrawer(
+              key: ValueKey(selectedUser!.id),
+              api: widget.api,
+              user: selectedUser!,
+              storeName: storeNameById(selectedUser!.homeDarkStoreId),
+              onClose: () => setState(() => selectedUser = null),
+              onEdit: () => openStaffDialog(existing: selectedUser!),
+            ),
           ),
         ],
-      ),
+      ],
     );
   }
 
