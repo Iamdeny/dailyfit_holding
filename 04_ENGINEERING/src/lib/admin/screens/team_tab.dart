@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
+import 'dart:async';
 
 class TeamTab extends StatefulWidget {
   final AdminApi api;
@@ -17,32 +18,52 @@ class TeamTabState extends State<TeamTab> {
   List<AdminUserModel> users = [];
   bool isLoading = true;
   String roleFilter = 'all';
+  Timer? pollTimer;
 
   @override
   void initState() {
     super.initState();
     loadUsers();
+    pollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) loadUsers(silent: true);
+    });
   }
 
-  Future<void> loadUsers() async {
-    setState(() => isLoading = true);
+  @override
+  void dispose() {
+    pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadUsers({bool silent = false}) async {
+    if (!silent) {
+      setState(() => isLoading = true);
+    }
     try {
       final list = await widget.api.fetchUsers();
+      if (!mounted) return;
       setState(() {
         users = list;
         isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
-      if (mounted) {
+      if (!silent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
 
+  int get pendingCount =>
+      users.where((u) => u.role != 'customer' && !u.isActive).length;
+
   List<AdminUserModel> get filteredUsers {
     if (roleFilter == 'all') return users;
+    if (roleFilter == 'pending') {
+      return users.where((u) => u.role != 'customer' && !u.isActive).toList();
+    }
     return users.where((u) => u.role == roleFilter).toList();
   }
 
@@ -263,6 +284,7 @@ class TeamTabState extends State<TeamTab> {
               spacing: 8,
               children: [
                 buildFilterChip('Все (${users.length})', 'all'),
+                buildFilterChip('Заявки ($pendingCount)', 'pending'),
                 buildFilterChip('Сборщики', 'picker'),
                 buildFilterChip('Курьеры', 'courier'),
                 buildFilterChip('Администраторы', 'admin'),
@@ -327,6 +349,26 @@ class TeamTabState extends State<TeamTab> {
                                             fontWeight: FontWeight.bold),
                                       ),
                                       const SizedBox(width: 10),
+                                      if (isStaff && !u.isActive) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFFF4E5),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: const Text(
+                                            'Ожидает активации',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFFB76E00),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 8, vertical: 2),

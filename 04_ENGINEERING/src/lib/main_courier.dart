@@ -66,6 +66,7 @@ class CourierApi {
       body: jsonEncode({
         'phone': phone,
         'name': name,
+        'desired_role': 'courier',
       }),
     );
     if (res.statusCode != 201 && res.statusCode != 200) {

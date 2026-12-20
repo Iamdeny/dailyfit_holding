@@ -25,6 +25,7 @@ func NewAuthHandler(
 type DevLoginRequest struct {
 	Phone string `json:"phone"`
 	Name  string `json:"name"`
+	DesiredRole string `json:"desired_role"`
 }
 
 type DevLoginResponse struct {
@@ -122,6 +123,7 @@ func (h *AuthHandler) DevRegister(
 		r.Context(),
 		request.Phone,
 		strings.TrimSpace(request.Name),
+		strings.TrimSpace(request.DesiredRole),
 	)
 	if err != nil {
 		if strings.Contains(err.Error(), "user already exists") {

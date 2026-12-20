@@ -21,6 +21,13 @@ type AuthService struct {
 	jwtManager *jwt.Manager
 }
 
+type DevRegisterRequest struct {
+	Phone       string `json:"phone"`
+	Name        string `json:"name"`
+	DesiredRole string `json:"desired_role"`
+}
+
+
 func NewAuthService(
 	repository Repository,
 	jwtManager *jwt.Manager,
@@ -68,6 +75,7 @@ func (s *AuthService) DevRegister(
 	ctx context.Context,
 	phone string,
 	name string,
+	desiredRole string,
 ) (string, *domain.User, error) {
 	if phone == "" {
 		return "", nil, fmt.Errorf("phone is required")
@@ -77,6 +85,27 @@ func (s *AuthService) DevRegister(
 	if err != nil {
 		return "", nil, err
 	}
+
+	if desiredRole == "courier" || desiredRole == "picker" {
+		if existing != nil && existing.Role != domain.UserRoleCustomer {
+			return "", nil, fmt.Errorf("user already exists")
+		}
+		finalName := name
+		if finalName == "" && existing != nil {
+			finalName = existing.Name
+		}
+		user, err := s.repository.UpsertStaff(ctx, domain.UpsertStaffRequest{
+			Phone:    phone,
+			Name:     finalName,
+			Role:     domain.UserRole(desiredRole),
+			IsActive: false,
+		})
+		if err != nil {
+			return "", nil, err
+		}
+		return "", user, nil
+	}
+
 	if existing != nil {
 		return "", nil, fmt.Errorf("user already exists")
 	}
@@ -97,6 +126,7 @@ func (s *AuthService) DevRegister(
 
 	return token, user, nil
 }
+
 func (s *AuthService) ListUsers(ctx context.Context) ([]*domain.User, error) {
 	return s.repository.ListUsers(ctx)
 }
