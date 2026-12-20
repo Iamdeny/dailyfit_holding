@@ -120,7 +120,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
         : null;
     bool isSaving = false;
 
-    showDialog(
+    showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -311,7 +311,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
     );
   }
 
-  List get filteredOrders {
+  List<AdminOrderModel> get filteredOrders {
     final now = DateTime.now();
     final q = searchQuery.trim().toLowerCase();
     final list = orders.where((o) {
@@ -413,7 +413,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
         status == 'ready';
   }
 
-  Future confirmCancel(AdminOrderModel order) async {
+  Future<void> confirmCancel(AdminOrderModel order) async {
     final ok = await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -476,7 +476,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(width: 16),
-                  DropdownButton(
+                  DropdownButton<String>(
                     value: storeFilter,
                     underline: const SizedBox(),
                     style: const TextStyle(
@@ -602,7 +602,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: DropdownButtonHideUnderline(
-                                child: DropdownButton(
+                                child: DropdownButton<int>(
                                   value: daysFilter,
                                   style: const TextStyle(
                                       fontSize: 13,
@@ -635,7 +635,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: DropdownButtonHideUnderline(
-                                child: DropdownButton(
+                                child: DropdownButton<String>(
                                   value: sortOrder,
                                   style: const TextStyle(
                                       fontSize: 13,
