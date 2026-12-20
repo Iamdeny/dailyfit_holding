@@ -662,8 +662,9 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
               onFetchDetails: widget.api.fetchOrderDetails,
               completedOrders: deliveredOrders.map((o) {
                 final timeStr = o.createdAt != null
-                    ? '${o.createdAt!.hour.toString().padLeft(2, '0')}:${o.createdAt!.minute.toString().padLeft(2, '0')}'
+                    ? '${o.createdAt!.day.toString().padLeft(2, '0')}.${o.createdAt!.month.toString().padLeft(2, '0')}.${o.createdAt!.year} в ${o.createdAt!.hour.toString().padLeft(2, '0')}:${o.createdAt!.minute.toString().padLeft(2, '0')}'
                     : '';
+
                 return {
                   'id': o.id,
                   'shortNumber': o.shortNumber,
@@ -699,28 +700,6 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
             label: 'Профиль',
           ),
         ],
-      ),
-    );
-  }
-
-  Widget buildTabChip(String label, String tab) {
-    final selected = selectedTab == tab;
-    return GestureDetector(
-      onTap: () => setState(() => selectedTab = tab),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? WoltColors.primary : WoltColors.background,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : WoltColors.textMain,
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-          ),
-        ),
       ),
     );
   }
@@ -800,6 +779,16 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 ),
             ],
           ),
+          if (order.createdAt != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Оформлен: ${order.createdAt!.day.toString().padLeft(2, '0')}.${order.createdAt!.month.toString().padLeft(2, '0')}.${order.createdAt!.year} в ${order.createdAt!.hour.toString().padLeft(2, '0')}:${order.createdAt!.minute.toString().padLeft(2, '0')}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: WoltColors.textSecondary,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           InkWell(
             onTap: () => copyAddress(order.address),
@@ -964,4 +953,29 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
       ),
     );
   }
-}
+
+  Widget buildTabChip(String label, String tab) {
+    final selected = selectedTab == tab;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => selectedTab = tab),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? WoltColors.primary : WoltColors.background,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : WoltColors.textMain,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+} // <--- класс CourierDashboardScreenState закрывается здесь!

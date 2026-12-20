@@ -97,9 +97,12 @@ class CourierProfileScreen extends StatelessWidget {
   }
 
   String formatClock(DateTime dt) {
+    final d = dt.day.toString().padLeft(2, '0');
+    final mo = dt.month.toString().padLeft(2, '0');
+    final y = dt.year;
     final h = dt.hour.toString().padLeft(2, '0');
     final m = dt.minute.toString().padLeft(2, '0');
-    return '$h:$m';
+    return '$d.$mo.$y • $h:$m';
   }
 
   void openOrderSheet(BuildContext context, Map<String, dynamic> order) {
