@@ -21,6 +21,8 @@ type Order struct {
 	PickerID        *string     `json:"picker_id,omitempty"`
 	CourierID       *string     `json:"courier_id,omitempty"`
 	UserID          string      `json:"user_id"`
+	CustomerPhone   string      `json:"customer_phone"`
+	CustomerName    string      `json:"customer_name"`
 	DarkStoreID     string      `json:"dark_store_id"`
 	Status          string      `json:"status"`
 	DeliveryAddress string      `json:"delivery_address"`
@@ -30,6 +32,7 @@ type Order struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	Items           []OrderItem `json:"items"`
 }
+
 
 
 type ChangeOrderStatusRequest struct {

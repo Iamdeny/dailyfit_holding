@@ -232,16 +232,24 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   }
 
   void openStatusDialog(AdminOrderModel order) {
-    const statuses = [
-      'confirmed',
-      'assembling',
-      'ready',
-      'courier_assigned',
-      'delivering',
-      'delivered',
-    ];
-    String selected =
-        statuses.contains(order.status) ? order.status : 'confirmed';
+    const nextMap = <String, List<String>>{
+      'created': ['confirmed'],
+      'confirmed': ['assembling'],
+      'assembling': ['ready'],
+      'ready': ['courier_assigned'],
+      'courier_assigned': ['delivering'],
+      'delivering': ['delivered'],
+    };
+    final allowed = nextMap[order.status] ?? [];
+    if (allowed.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Для этого статуса нет доступных переходов')),
+      );
+      return;
+    }
+
+    String selected = allowed.first;
     bool isSaving = false;
 
     showDialog(
@@ -251,26 +259,38 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
           backgroundColor: WoltColors.surface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Text('Статус заказа ${order.shortNumber}',
+          title: Text('Следующий этап заказа ${order.shortNumber}',
               style: const TextStyle(fontWeight: FontWeight.bold)),
           content: SizedBox(
             width: 380,
-            child: DropdownButtonFormField<String>(
-              initialValue: selected,
-              decoration: InputDecoration(
-                labelText: 'Новый статус заказа',
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              items: statuses
-                  .map((st) =>
-                      DropdownMenuItem(value: st, child: Text(statusRu(st))))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) {
-                  setDialogState(() => selected = v);
-                }
-              },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Текущий статус: ${statusRu(order.status)}',
+                  style: const TextStyle(
+                      fontSize: 13, color: WoltColors.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: selected,
+                  decoration: InputDecoration(
+                    labelText: 'Перевести в статус',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: allowed
+                      .map((st) => DropdownMenuItem(
+                          value: st, child: Text(statusRu(st))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setDialogState(() => selected = v);
+                    }
+                  },
+                ),
+              ],
             ),
           ),
           actions: [
@@ -281,7 +301,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
               style: ElevatedButton.styleFrom(
                   backgroundColor: WoltColors.primary,
                   foregroundColor: Colors.white),
-              onPressed: (isSaving || selected == order.status)
+              onPressed: isSaving
                   ? null
                   : () async {
                       setDialogState(() => isSaving = true);
@@ -303,7 +323,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                         }
                       }
                     },
-              child: Text(isSaving ? 'Сохранение...' : 'Применить'),
+              child: Text(isSaving ? 'Сохранение...' : 'Подтвердить'),
             ),
           ],
         ),
@@ -739,21 +759,25 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                                             ),
                                             slaBadge(o),
                                             const SizedBox(width: 10),
-                                            Text(
-                                              '• ${storeName(o.darkStoreId)}',
-                                              style: const TextStyle(
-                                                  fontSize: 13,
-                                                  color:
-                                                      WoltColors.textSecondary),
+                                            Expanded(
+                                              child: Text(
+                                                '• ${storeName(o.darkStoreId)}',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontSize: 13,
+                                                    color: WoltColors
+                                                        .textSecondary),
+                                              ),
                                             ),
-                                            const Spacer(),
+                                            const SizedBox(width: 10),
                                             Text(
                                               '${o.totalAmount.toStringAsFixed(0)} ₽',
                                               style: const TextStyle(
                                                   fontSize: 17,
                                                   fontWeight: FontWeight.bold),
                                             ),
-                                            if (o.status != 'delivered' &&
+                                            if (selectedOrder == null &&
+                                                o.status != 'delivered' &&
                                                 o.status != 'cancelled') ...[
                                               const SizedBox(width: 10),
                                               OutlinedButton.icon(
@@ -774,7 +798,8 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                                                     const Text('Исполнители'),
                                               ),
                                             ],
-                                            if (canCancel(o.status)) ...[
+                                            if (selectedOrder == null &&
+                                                canCancel(o.status)) ...[
                                               const SizedBox(width: 10),
                                               OutlinedButton.icon(
                                                 style: OutlinedButton.styleFrom(

@@ -58,7 +58,9 @@ func (h *OrderHandler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
-		writeError(w, http.StatusInternalServerError, "internal server error")
+		writeError(w, http.StatusInternalServerError, err.Error())
+
+
 	}
 }
 

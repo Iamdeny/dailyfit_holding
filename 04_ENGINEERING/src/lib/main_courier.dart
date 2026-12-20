@@ -131,6 +131,8 @@ class CourierOrder {
   final String? courierId;
   final String status;
   final String address;
+  final String customerPhone;
+  final String customerName;
   final double latitude;
   final double longitude;
   final double totalAmount;
@@ -143,6 +145,8 @@ class CourierOrder {
     this.courierId,
     required this.status,
     required this.address,
+    this.customerPhone = '',
+    this.customerName = '',
     required this.latitude,
     required this.longitude,
     required this.totalAmount,
@@ -168,6 +172,8 @@ class CourierOrder {
       address: (json['delivery_address']?.toString().isNotEmpty ?? false)
           ? json['delivery_address'].toString()
           : 'Адрес не указан',
+      customerPhone: json['customer_phone']?.toString() ?? '',
+      customerName: json['customer_name']?.toString() ?? '',
       latitude: (json['latitude'] as num?)?.toDouble() ?? 62.5477,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 113.9809,
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
@@ -464,6 +470,33 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     );
   }
 
+  //--------------------------------------------------------
+  // Звонок пользователю
+
+  Future<void> callCustomer(String phone) async {
+    final clean = phone.replaceAll(RegExp(r'\D'), '');
+    if (clean.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Телефон клиента не указан')),
+      );
+      return;
+    }
+    await const MethodChannel('dailyfood/alerts')
+        .invokeMethod('openDialer', {'phone': clean});
+  }
+
+  // Вызов навигатора
+
+  Future<void> openNavigator(CourierOrder order) async {
+    await const MethodChannel('dailyfood/alerts').invokeMethod('openMaps', {
+      'lat': order.latitude,
+      'lon': order.longitude,
+      'address': order.address,
+    });
+  }
+
+  //--------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final availableCount = allOrders.where((o) => o.isUnassignedReady).length;
@@ -698,6 +731,45 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    side: const BorderSide(color: WoltColors.primary),
+                    foregroundColor: WoltColors.primary,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => callCustomer(order.customerPhone),
+                  icon: const Icon(Icons.phone_outlined, size: 18),
+                  label: Text(
+                    order.customerName.isNotEmpty
+                        ? 'Позвонить (${order.customerName})'
+                        : 'Позвонить клиенту',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    side: const BorderSide(color: WoltColors.primary),
+                    foregroundColor: WoltColors.primary,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => openNavigator(order),
+                  icon: const Icon(Icons.navigation_outlined, size: 18),
+                  label: const Text('Навигатор'),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Text(

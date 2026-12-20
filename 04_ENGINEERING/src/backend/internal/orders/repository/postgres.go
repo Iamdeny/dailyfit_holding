@@ -1064,19 +1064,22 @@ func (r *PostgresRepository) getOrderByID(
 ) (*domain.Order, error) {
 	const orderQuery = `
 		SELECT
-			id::text,
-			COALESCE(user_id::text, ''),
-			dark_store_id::text,
-			status,
-			delivery_address,
-			delivery_latitude,
-			delivery_longitude,
-			total_amount::float8,
-			picker_id,
-			courier_id,
-			created_at
-		FROM orders
-		WHERE id = $1
+			o.id::text,
+			COALESCE(o.user_id::text, ''),
+			o.dark_store_id::text,
+			o.status,
+			o.delivery_address,
+			o.delivery_latitude,
+			o.delivery_longitude,
+			o.total_amount::float8,
+			o.picker_id,
+			o.courier_id,
+			o.created_at,
+			COALESCE(cust.phone, ''),
+			COALESCE(cust.name, '')
+		FROM orders o
+		LEFT JOIN users cust ON cust.id = o.user_id
+		WHERE o.id = $1
 	`
 
 	var order domain.Order
@@ -1097,6 +1100,8 @@ func (r *PostgresRepository) getOrderByID(
 		&order.PickerID,
 		&order.CourierID,
 		&order.CreatedAt,
+  	&order.CustomerPhone,
+  	&order.CustomerName,
 	)
 
 	if err != nil {
@@ -1302,8 +1307,11 @@ func (r *PostgresRepository) ListOrders(
 			o.total_amount::float8,
 			o.picker_id,
 			o.courier_id,
-			o.created_at
+			o.created_at,
+			COALESCE(cust.phone, ''),
+  		COALESCE(cust.name, '')
 		FROM orders o
+		LEFT JOIN users cust ON cust.id = o.user_id
 		WHERE
 			$1 = 'admin'
 
@@ -1394,6 +1402,8 @@ func (r *PostgresRepository) ListOrders(
 			&order.PickerID,
 			&order.CourierID,
 			&order.CreatedAt,
+			&order.CustomerPhone,
+  		&order.CustomerName,
 		); err != nil {
 			return nil, err
 		}
