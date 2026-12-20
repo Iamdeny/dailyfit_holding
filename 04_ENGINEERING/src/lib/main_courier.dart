@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'courier/screens/courier_profile_screen.dart';
+import 'courier/screens/courier_auth_screen.dart';
 
 void main() {
   runApp(const DailyFoodCourierApp());
@@ -54,6 +55,24 @@ class CourierApi {
     courierPhone = phone;
 
     await _loadCatalogNames();
+  }
+
+  // Регистрация нового курьера
+
+  Future<void> registerCandidate(String phone, String name) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/dev/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'phone': phone,
+        'name': name,
+      }),
+    );
+    if (res.statusCode != 201 && res.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      throw Exception(
+          data['error'] ?? 'Ошибка регистрации (${res.statusCode})');
+    }
   }
 
   Future<void> _loadCatalogNames() async {
@@ -234,122 +253,16 @@ class DailyFoodCourierApp extends StatelessWidget {
   }
 }
 
-class CourierLoginScreen extends StatefulWidget {
+class CourierLoginScreen extends StatelessWidget {
   const CourierLoginScreen({super.key});
 
   @override
-  State<CourierLoginScreen> createState() => CourierLoginScreenState();
-}
-
-class CourierLoginScreenState extends State<CourierLoginScreen> {
-  final TextEditingController phoneCtrl = TextEditingController(text: '7');
-  final CourierApi api = CourierApi();
-  bool isLoading = false;
-  String? errorText;
-
-  Future<void> handleLogin() async {
-    setState(() {
-      isLoading = true;
-      errorText = null;
-    });
-    try {
-      await api.login(phoneCtrl.text.trim());
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => CourierDashboardScreen(api: api)),
-      );
-    } catch (e) {
-      setState(() => errorText = e.toString().replaceAll('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => isLoading = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: Container(
-          width: 400,
-          margin: const EdgeInsets.all(20),
-          padding: const EdgeInsets.all(28),
-          decoration: BoxDecoration(
-            color: WoltColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: WoltColors.border),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                        color: WoltColors.primary,
-                        borderRadius: BorderRadius.circular(8)),
-                    child: const Text('DailyFood',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text('Courier Partner',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: WoltColors.textSecondary)),
-                ],
-              ),
-              const SizedBox(height: 18),
-              const Text('Выход на линию',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              const Text('Введите телефон курьера, привязанного к даркстору',
-                  style: TextStyle(color: WoltColors.textSecondary)),
-              const SizedBox(height: 20),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(
-                  labelText: 'Номер телефона (7999...)',
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              if (errorText != null) ...[
-                const SizedBox(height: 12),
-                Text(errorText!,
-                    style: const TextStyle(color: Colors.red, fontSize: 13)),
-              ],
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: WoltColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: isLoading ? null : handleLogin,
-                  child: isLoading
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
-                      : const Text('Начать смену',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final api = CourierApi();
+    return CourierAuthScreen(
+      onLogin: api.login,
+      onRegister: api.registerCandidate,
+      onSuccessDestination: () => CourierDashboardScreen(api: api),
     );
   }
 }
