@@ -1349,16 +1349,25 @@ func (r *PostgresRepository) ListOrders(
 				)
 			)
 
-			OR (
+						OR (
 				$1 = 'courier'
-				AND o.status IN (
-					'ready',
-					'courier_assigned',
-					'delivering'
-				)
 				AND (
-					o.courier_id = $2
-					OR o.courier_id IS NULL
+					(
+						o.status IN (
+							'ready',
+							'courier_assigned',
+							'delivering'
+						)
+						AND (
+							o.courier_id = $2
+							OR o.courier_id IS NULL
+						)
+					)
+					OR (
+						o.status = 'delivered'
+						AND o.courier_id = $2
+						AND o.created_at >= NOW() - INTERVAL '24 hours'
+					)
 				)
 				AND EXISTS (
 					SELECT 1
@@ -1370,6 +1379,7 @@ func (r *PostgresRepository) ListOrders(
 					  AND u.home_dark_store_id = o.dark_store_id
 				)
 			)
+
 
 		ORDER BY o.created_at DESC
 		LIMIT $3
@@ -1929,9 +1939,37 @@ func (r *PostgresRepository) GetAdminInsights(
 func (r *PostgresRepository) GetOrderDetails(
 	ctx context.Context,
 	orderID string,
+	actorUserID string,
+	actorRole domain.ActorRole,
 ) (*domain.OrderDetailsResponse, error) {
 	if orderID == "" {
 		return nil, fmt.Errorf("order id is required")
+	}
+
+	var allowed bool
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT EXISTS (
+			SELECT 1
+			FROM orders o
+			WHERE o.id = $1
+			  AND (
+					$3 = 'admin'
+					OR ($3 = 'courier' AND o.courier_id = $2)
+					OR ($3 = 'customer' AND o.user_id = $2)
+			  )
+		)
+		`,
+		orderID,
+		actorUserID,
+		actorRole.String(),
+	).Scan(&allowed)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, fmt.Errorf("order %s not found", orderID)
 	}
 
 	res := &domain.OrderDetailsResponse{
@@ -2012,3 +2050,4 @@ func (r *PostgresRepository) GetOrderDetails(
 
 	return res, nil
 }
+

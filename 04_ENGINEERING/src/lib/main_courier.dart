@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'courier/screens/courier_profile_screen.dart';
 
 void main() {
   runApp(const DailyFoodCourierApp());
@@ -26,6 +27,7 @@ class CourierApi {
   static const String baseUrl = 'http://localhost:8080/api/v1';
   String? token;
   String courierName = '';
+  String courierPhone = '';
   Map<String, String> productNamesCache = {};
 
   Map<String, String> get _headers => {
@@ -49,6 +51,8 @@ class CourierApi {
     }
     token = data['access_token'];
     courierName = data['user']?['name']?.toString() ?? 'Курьер';
+    courierPhone = phone;
+
     await _loadCatalogNames();
   }
 
@@ -110,6 +114,18 @@ class CourierApi {
       final body = jsonDecode(utf8.decode(res.bodyBytes));
       throw Exception(body['error'] ?? 'Не удалось сменить статус');
     }
+  }
+
+  Future<Map<String, dynamic>> fetchOrderDetails(String orderId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/orders/$orderId/details'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception(
+          'Не удалось загрузить историю заказа (${res.statusCode})');
+    }
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 }
 
@@ -350,6 +366,7 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
   String selectedTab = 'available'; // available (isUnassignedReady), active
   List<CourierOrder> allOrders = [];
   bool isLoading = true;
+  int navIndex = 0; // 0 - Доставки, 1 - Профиль
   bool isActionLoading = false;
   Timer? pollTimer;
 
@@ -406,7 +423,8 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
       if (!mounted) return;
       setState(() {
         allOrders = list;
-        if (!silent && list.any((o) => !o.isUnassignedReady)) {
+        if (!silent &&
+            list.any((o) => o.status != 'delivered' && !o.isUnassignedReady)) {
           selectedTab = 'active';
         }
         isLoading = false;
@@ -425,7 +443,9 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     if (selectedTab == 'available') {
       return allOrders.where((o) => o.isUnassignedReady).toList();
     }
-    return allOrders.where((o) => !o.isUnassignedReady).toList();
+    return allOrders
+        .where((o) => o.status != 'delivered' && !o.isUnassignedReady)
+        .toList();
   }
 
   Future<void> handleNextStep(CourierOrder order) async {
@@ -503,10 +523,16 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final availableCount = allOrders.where((o) => o.isUnassignedReady).length;
-    final activeCount = allOrders.where((o) => !o.isUnassignedReady).length;
+    final activeCount = allOrders
+        .where((o) => o.status != 'delivered' && !o.isUnassignedReady)
+        .length;
+    final deliveredOrders =
+        allOrders.where((o) => o.status == 'delivered').toList();
+    final deliveredSum =
+        deliveredOrders.fold<double>(0.0, (sum, o) => sum + o.totalAmount);
     final orders = visibleOrders;
 
-    return Scaffold(
+    final Widget deliveriesBody = Scaffold(
       appBar: AppBar(
         backgroundColor: WoltColors.surface,
         surfaceTintColor: Colors.transparent,
@@ -545,17 +571,6 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
             icon: const Icon(Icons.refresh, color: WoltColors.primary),
             tooltip: 'Обновить',
             onPressed: () => loadOrders(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout, color: WoltColors.textSecondary),
-            tooltip: 'Завершить смену',
-            onPressed: () {
-              pollTimer?.cancel();
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const CourierLoginScreen()),
-              );
-            },
           ),
           const SizedBox(width: 8),
         ],
@@ -607,6 +622,57 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                         buildOrderCard(orders[index]),
                   ),
                 ),
+    );
+
+    return Scaffold(
+      body: navIndex == 0
+          ? deliveriesBody
+          : CourierProfileScreen(
+              courierName: widget.api.courierName,
+              courierPhone: widget.api.courierPhone,
+              deliveredTodayCount: deliveredOrders.length,
+              deliveredTodaySum: deliveredSum,
+              onFetchDetails: widget.api.fetchOrderDetails,
+              completedOrders: deliveredOrders.map((o) {
+                final timeStr = o.createdAt != null
+                    ? '${o.createdAt!.hour.toString().padLeft(2, '0')}:${o.createdAt!.minute.toString().padLeft(2, '0')}'
+                    : '';
+                return {
+                  'id': o.id,
+                  'shortNumber': o.shortNumber,
+                  'address': o.address,
+                  'comment': o.deliveryComment,
+                  'time': timeStr,
+                  'amount': o.totalAmount,
+                };
+              }).toList(),
+              onLogout: () {
+                pollTimer?.cancel();
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CourierLoginScreen()),
+                );
+              },
+            ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: navIndex,
+        backgroundColor: WoltColors.surface,
+        indicatorColor: WoltColors.primaryLight,
+        onDestinationSelected: (idx) => setState(() => navIndex = idx),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.delivery_dining_outlined),
+            selectedIcon:
+                Icon(Icons.delivery_dining, color: WoltColors.primary),
+            label: 'Доставки',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: WoltColors.primary),
+            label: 'Профиль',
+          ),
+        ],
+      ),
     );
   }
 

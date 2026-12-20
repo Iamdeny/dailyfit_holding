@@ -75,6 +75,7 @@ func NewRouter(
 		// Orders
 		r.Get("/api/v1/orders", orderHandler.ListOrders)
 		r.Get("/api/v1/orders/{id}", orderHandler.GetOrder)
+		r.Get("/api/v1/orders/{id}/details", orderHandler.GetOrderDetails)
 		r.Post("/api/v1/orders", orderHandler.CreateOrder)
 		r.Post("/api/v1/orders/{id}/assign-picker", orderHandler.AssignPicker)
 		r.Post("/api/v1/orders/{id}/assign-courier", orderHandler.AssignCourier)

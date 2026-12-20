@@ -355,17 +355,13 @@ func (h *OrderHandler) GetOrderDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, actorRole, ok := h.extractActor(r)
+	actorUserID, actorRole, ok := h.extractActor(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if actorRole != "admin" {
-		writeError(w, http.StatusForbidden, "admin role required")
-		return
-	}
 
-	details, err := h.orderService.GetOrderDetails(r.Context(), orderID)
+	details, err := h.orderService.GetOrderDetails(r.Context(), orderID, actorUserID, actorRole)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

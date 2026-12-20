@@ -18,8 +18,11 @@ type Repository interface {
 
 	GetOrderDetails(
 		ctx context.Context, 
-		orderID string,
+		orderID string, 
+		actorUserID string, 
+		actorRole domain.ActorRole,
 		) (*domain.OrderDetailsResponse, error)
+
 
 	GetAdminInsights(
 		ctx context.Context, 
@@ -217,7 +220,9 @@ func (s *OrderService) GetAdminInsights(
 func (s *OrderService) GetOrderDetails(
 	ctx context.Context,
 	orderID string,
+	actorUserID string,
+	actorRole domain.ActorRole,
 ) (*domain.OrderDetailsResponse, error) {
-	details, err := s.repo.GetOrderDetails(ctx, orderID)
+	details, err := s.repo.GetOrderDetails(ctx, orderID, actorUserID, actorRole)
 	return details, s.wrapRepoError(err)
 }
