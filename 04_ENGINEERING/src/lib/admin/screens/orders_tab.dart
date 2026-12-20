@@ -113,14 +113,14 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
             u.homeDarkStoreId == order.darkStoreId)
         .toList();
 
-    String? selectedPicker =
-        storePickers.any((u) => u.id == order.pickerId) ? order.pickerId : null;
-    String? selectedCourier = storeCouriers.any((u) => u.id == order.courierId)
-        ? order.courierId
-        : null;
+    String selectedPicker =
+        storePickers.any((u) => u.id == order.pickerId) ? order.pickerId! : '';
+    String selectedCourier = storeCouriers.any((u) => u.id == order.courierId)
+        ? order.courierId!
+        : '';
     bool isSaving = false;
 
-    showDialog<bool>(
+    showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -137,55 +137,49 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                 DropdownButtonFormField<String>(
                   initialValue: selectedPicker,
                   isExpanded: true,
-                  hint: Text(
-                    storePickers.isEmpty
-                        ? 'Нет сборщиков на складе (добавьте во вкладке Команда)'
-                        : 'Выберите сборщика',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
-                  ),
                   decoration: InputDecoration(
-                    labelText: 'Сборщик (${storePickers.length} доступно)',
+                    labelText: 'Сборщик (${storePickers.length} на складе)',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  items: storePickers
-                      .map((u) => DropdownMenuItem(
-                            value: u.id,
-                            child: Text(
-                                '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})'),
-                          ))
-                      .toList(),
-                  onChanged: storePickers.isEmpty
-                      ? null
-                      : (v) => setDialogState(() => selectedPicker = v),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('— Не назначен (в общий пул) —'),
+                    ),
+                    ...storePickers.map((u) => DropdownMenuItem(
+                          value: u.id,
+                          child: Text(
+                              '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})'),
+                        )),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => selectedPicker = v);
+                  },
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   initialValue: selectedCourier,
                   isExpanded: true,
-                  hint: Text(
-                    storeCouriers.isEmpty
-                        ? 'Нет курьеров на складе (добавьте во вкладке Команда)'
-                        : 'Выберите курьера',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
-                  ),
                   decoration: InputDecoration(
-                    labelText: 'Курьер (${storeCouriers.length} доступно)',
+                    labelText: 'Курьер (${storeCouriers.length} на складе)',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  items: storeCouriers
-                      .map((u) => DropdownMenuItem(
-                            value: u.id,
-                            child: Text(
-                                '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})'),
-                          ))
-                      .toList(),
-                  onChanged: storeCouriers.isEmpty
-                      ? null
-                      : (v) => setDialogState(() => selectedCourier = v),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('— Не назначен (в общий пул) —'),
+                    ),
+                    ...storeCouriers.map((u) => DropdownMenuItem(
+                          value: u.id,
+                          child: Text(
+                              '${u.name.isEmpty ? "Без имени" : u.name} (+${u.phone})'),
+                        )),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => selectedCourier = v);
+                  },
                 ),
               ],
             ),
@@ -198,32 +192,31 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
               style: ElevatedButton.styleFrom(
                   backgroundColor: WoltColors.primary,
                   foregroundColor: Colors.white),
-              onPressed:
-                  (isSaving || (storePickers.isEmpty && storeCouriers.isEmpty))
-                      ? null
-                      : () async {
-                          setDialogState(() => isSaving = true);
-                          try {
-                            await widget.api.reassignOrderStaff(
-                              orderId: order.id,
-                              pickerId: selectedPicker,
-                              courierId: selectedCourier,
-                            );
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            await loadData();
-                          } catch (e) {
-                            setDialogState(() => isSaving = false);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                    content: Text(e
-                                        .toString()
-                                        .replaceAll('Exception: ', ''))),
-                              );
-                            }
-                          }
-                        },
-              child: Text(isSaving ? 'Сохранение...' : 'Назначить'),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      setDialogState(() => isSaving = true);
+                      try {
+                        await widget.api.reassignOrderStaff(
+                          orderId: order.id,
+                          pickerId: selectedPicker,
+                          courierId: selectedCourier,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await loadData();
+                      } catch (e) {
+                        setDialogState(() => isSaving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                                content: Text(e
+                                    .toString()
+                                    .replaceAll('Exception: ', ''))),
+                          );
+                        }
+                      }
+                    },
+              child: Text(isSaving ? 'Сохранение...' : 'Сохранить'),
             ),
           ],
         ),
@@ -427,10 +420,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   }
 
   bool canCancel(String status) {
-    return status == 'created' ||
-        status == 'confirmed' ||
-        status == 'assembling' ||
-        status == 'ready';
+    return status != 'delivered' && status != 'cancelled';
   }
 
   Future<void> confirmCancel(AdminOrderModel order) async {

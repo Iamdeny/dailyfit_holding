@@ -270,53 +270,65 @@ class CourierProfileScreen extends StatelessWidget {
                   const Text('События по заказу не найдены',
                       style: TextStyle(color: WoltColors.textSecondary))
                 else
-                  ...timeline.map((ev) {
-                    final type = ev['event_type']?.toString() ?? '';
-                    final dt =
-                        DateTime.tryParse(ev['created_at']?.toString() ?? '')
-                            ?.toLocal();
-                    final isCourierStep = type == 'order.courier_assigned' ||
-                        type == 'order.delivering' ||
-                        type == 'order.delivered';
+                  ...() {
+                    final uniqueTimeline = <dynamic>[];
+                    for (final ev in timeline) {
+                      final type = ev['event_type']?.toString() ?? '';
+                      if (uniqueTimeline.isEmpty ||
+                          (uniqueTimeline.last['event_type']?.toString() ??
+                                  '') !=
+                              type) {
+                        uniqueTimeline.add(ev);
+                      }
+                    }
+                    return uniqueTimeline.map((ev) {
+                      final type = ev['event_type']?.toString() ?? '';
+                      final dt =
+                          DateTime.tryParse(ev['created_at']?.toString() ?? '')
+                              ?.toLocal();
+                      final isCourierStep = type == 'order.courier_assigned' ||
+                          type == 'order.delivering' ||
+                          type == 'order.delivered';
 
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isCourierStep
-                                ? Icons.check_circle
-                                : Icons.radio_button_checked,
-                            size: 16,
-                            color: isCourierStep
-                                ? WoltColors.statusReadyText
-                                : WoltColors.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              eventLabel(type),
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: isCourierStep
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isCourierStep
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_checked,
+                              size: 16,
+                              color: isCourierStep
+                                  ? WoltColors.statusReadyText
+                                  : WoltColors.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                eventLabel(type),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: isCourierStep
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                ),
                               ),
                             ),
-                          ),
-                          if (dt != null)
-                            Text(
-                              formatClock(dt),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: WoltColors.textSecondary,
+                            if (dt != null)
+                              Text(
+                                formatClock(dt),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: WoltColors.textSecondary,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    );
-                  }),
+                          ],
+                        ),
+                      );
+                    });
+                  }(),
                 if (items.isNotEmpty) ...[
                   const Divider(height: 24, color: WoltColors.border),
                   const Text(

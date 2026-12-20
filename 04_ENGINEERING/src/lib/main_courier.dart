@@ -365,6 +365,7 @@ class CourierDashboardScreen extends StatefulWidget {
 class CourierDashboardScreenState extends State<CourierDashboardScreen> {
   String selectedTab = 'available'; // available (isUnassignedReady), active
   List<CourierOrder> allOrders = [];
+  Set<String> knownOrderIds = {};
   bool isLoading = true;
   int navIndex = 0; // 0 - Доставки, 1 - Профиль
   bool isActionLoading = false;
@@ -394,27 +395,53 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     try {
       final list = await widget.api.fetchOrders();
 
-      final oldReadyCount = allOrders.where((o) => o.isUnassignedReady).length;
-      final newReadyCount = list.where((o) => o.isUnassignedReady).length;
-      if (silent && newReadyCount > oldReadyCount) {
+      final incomingIds = list
+          .where((o) => o.status == 'ready' || o.status == 'courier_assigned')
+          .map((o) => o.id)
+          .toSet();
+
+      final hasNewIncoming = knownOrderIds.isNotEmpty &&
+          incomingIds.any((id) => !knownOrderIds.contains(id));
+      knownOrderIds = incomingIds;
+
+      if (!mounted) return;
+      setState(() {
+        allOrders = list;
+        isLoading = false;
+        if (!silent &&
+            selectedTab == 'available' &&
+            !list.any((o) => o.isUnassignedReady) &&
+            list.any((o) => o.status != 'delivered' && !o.isUnassignedReady)) {
+          selectedTab = 'active';
+        }
+      });
+
+      if (hasNewIncoming) {
         const MethodChannel('dailyfood/alerts').invokeMethod('newOrderAlert');
         if (mounted) {
           ScaffoldMessenger.of(context).clearSnackBars();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Row(
+              content: const Row(
                 children: [
-                  const Icon(Icons.delivery_dining, color: Colors.white),
-                  const SizedBox(width: 10),
+                  Icon(Icons.delivery_dining, color: Colors.white),
+                  SizedBox(width: 10),
                   Text(
-                    'Готов новый заказ на полке! Доступно: $newReadyCount',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    'Новый заказ готов к доставке!',
+                    style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
               backgroundColor: WoltColors.primary,
-              behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 4),
+              action: SnackBarAction(
+                label: 'Открыть',
+                textColor: Colors.white,
+                onPressed: () => setState(() {
+                  navIndex = 0;
+                  selectedTab = 'available';
+                }),
+              ),
             ),
           );
         }

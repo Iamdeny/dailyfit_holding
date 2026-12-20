@@ -508,12 +508,21 @@ func (r *PostgresRepository) CancelOrder(
 		)
 	}
 
-	switch status {
+	 	switch status {
 	case "created",
 		"confirmed",
 		"assembling",
 		"ready":
-		// Allowed.
+		// Allowed for customer and admin.
+	case "courier_assigned",
+		"delivering":
+		if actorRole != domain.ActorRoleAdmin {
+			return nil, fmt.Errorf(
+				"order %s cannot be cancelled by customer from status %s",
+				orderID,
+				status,
+			)
+		}
 	default:
 		return nil, fmt.Errorf(
 			"order %s cannot be cancelled from status %s",
@@ -521,6 +530,8 @@ func (r *PostgresRepository) CancelOrder(
 			status,
 		)
 	}
+
+
 
 	var itemCount int
 
@@ -1768,12 +1779,15 @@ func (r *PostgresRepository) AdminReassignStaff(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var orderDarkStoreID string
+	var (
+		orderDarkStoreID string
+		currentStatus    string
+	)
 	err = tx.QueryRow(
 		ctx,
-		`SELECT dark_store_id::text FROM orders WHERE id = $1 FOR UPDATE`,
+		`SELECT dark_store_id::text, status FROM orders WHERE id = $1 FOR UPDATE`,
 		orderID,
-	).Scan(&orderDarkStoreID)
+	).Scan(&orderDarkStoreID, &currentStatus)
 	if err == pgx.ErrNoRows {
 		return nil, fmt.Errorf("order %s not found", orderID)
 	}
@@ -1781,62 +1795,87 @@ func (r *PostgresRepository) AdminReassignStaff(
 		return nil, err
 	}
 
-	if pickerID != nil && *pickerID != "" {
-		var role, storeID string
-		err = tx.QueryRow(
-			ctx,
-			`SELECT role, COALESCE(home_dark_store_id::text, '') FROM users WHERE id = $1 AND is_active = TRUE`,
-			*pickerID,
-		).Scan(&role, &storeID)
-		if err == pgx.ErrNoRows {
-			return nil, fmt.Errorf("picker not found")
-		}
-		if err != nil {
-			return nil, err
-		}
-		if role != "picker" || storeID != orderDarkStoreID {
-			return nil, fmt.Errorf("forbidden: picker is not assigned to this dark store")
-		}
-		if _, err := tx.Exec(
-			ctx,
-			`UPDATE orders SET picker_id = $2::uuid, updated_at = NOW() WHERE id = $1`,
-			orderID,
-			*pickerID,
-		);
-		 err != nil {
-			return nil, err
-		}
-	}
-	
-
-	if courierID != nil && *courierID != "" {
-		var role, storeID string
-		err = tx.QueryRow(
-			ctx,
-			`SELECT role, COALESCE(home_dark_store_id::text, '') FROM users WHERE id = $1 AND is_active = TRUE`,
-			*courierID,
-		).Scan(&role, &storeID)
-		if err == pgx.ErrNoRows {
-			return nil, fmt.Errorf("courier not found")
-		}
-		if err != nil {
-			return nil, err
-		}
-		if role != "courier" || storeID != orderDarkStoreID {
-			return nil, fmt.Errorf("forbidden: courier is not assigned to this dark store")
-		}
-		if _, err := tx.Exec(
-			ctx,
-			`UPDATE orders SET courier_id = $2::uuid, updated_at = NOW() WHERE id = $1`,
-			orderID,
-			*courierID,
-		); err != nil {
-			return nil, err
+	if pickerID != nil {
+		if *pickerID == "" {
+			newSt := currentStatus
+			if currentStatus == "assembling" {
+				newSt = "confirmed"
+			}
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE orders SET picker_id = NULL, status = $2, updated_at = NOW() WHERE id = $1`,
+				orderID,
+				newSt,
+			); err != nil {
+				return nil, err
+			}
+		} else {
+			var role, storeID string
+			err = tx.QueryRow(
+				ctx,
+				`SELECT role, COALESCE(home_dark_store_id::text, '') FROM users WHERE id = $1 AND is_active = TRUE`,
+				*pickerID,
+			).Scan(&role, &storeID)
+			if err == pgx.ErrNoRows {
+				return nil, fmt.Errorf("picker not found")
+			}
+			if err != nil {
+				return nil, err
+			}
+			if role != "picker" || storeID != orderDarkStoreID {
+				return nil, fmt.Errorf("forbidden: picker is not assigned to this dark store")
+			}
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE orders SET picker_id = $2::uuid, updated_at = NOW() WHERE id = $1`,
+				orderID,
+				*pickerID,
+			); err != nil {
+				return nil, err
+			}
 		}
 	}
-	
 
-	
+	if courierID != nil {
+		if *courierID == "" {
+			newSt := currentStatus
+			if currentStatus == "courier_assigned" || currentStatus == "delivering" {
+				newSt = "ready"
+			}
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE orders SET courier_id = NULL, status = $2, updated_at = NOW() WHERE id = $1`,
+				orderID,
+				newSt,
+			); err != nil {
+				return nil, err
+			}
+		} else {
+			var role, storeID string
+			err = tx.QueryRow(
+				ctx,
+				`SELECT role, COALESCE(home_dark_store_id::text, '') FROM users WHERE id = $1 AND is_active = TRUE`,
+				*courierID,
+			).Scan(&role, &storeID)
+			if err == pgx.ErrNoRows {
+				return nil, fmt.Errorf("courier not found")
+			}
+			if err != nil {
+				return nil, err
+			}
+			if role != "courier" || storeID != orderDarkStoreID {
+				return nil, fmt.Errorf("forbidden: courier is not assigned to this dark store")
+			}
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE orders SET courier_id = $2::uuid, updated_at = NOW() WHERE id = $1`,
+				orderID,
+				*courierID,
+			); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	payload, _ := json.Marshal(map[string]any{
 		"order_id":   orderID,
@@ -1855,6 +1894,7 @@ func (r *PostgresRepository) AdminReassignStaff(
 	}
 	return r.getOrderByID(ctx, orderID)
 }
+
 
 
 func (r *PostgresRepository) GetAdminInsights(

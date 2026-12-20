@@ -278,26 +278,35 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                         const Text('Событий пока нет',
                             style: TextStyle(color: WoltColors.textSecondary))
                       else
-                        ...details!.timeline.map((ev) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.circle,
-                                      size: 8, color: WoltColors.primary),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(eventLabel(ev.eventType),
-                                        style: const TextStyle(fontSize: 13)),
-                                  ),
-                                  Text(
-                                    formatTime(ev.createdAt),
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        color: WoltColors.textSecondary),
-                                  ),
-                                ],
-                              ),
-                            )),
+                        ...() {
+                          final uniqueTimeline = <OrderTimelineItem>[];
+                          for (final ev in details!.timeline) {
+                            if (uniqueTimeline.isEmpty ||
+                                uniqueTimeline.last.eventType != ev.eventType) {
+                              uniqueTimeline.add(ev);
+                            }
+                          }
+                          return uniqueTimeline.map((ev) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.circle,
+                                        size: 8, color: WoltColors.primary),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(eventLabel(ev.eventType),
+                                          style: const TextStyle(fontSize: 13)),
+                                    ),
+                                    Text(
+                                      formatTime(ev.createdAt),
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          color: WoltColors.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ));
+                        }(),
                     ],
                   ),
           ),

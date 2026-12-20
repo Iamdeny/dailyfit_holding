@@ -236,13 +236,13 @@ class AdminApi {
       Uri.parse('$baseUrl/admin/orders/$orderId/reassign'),
       headers: _headers,
       body: jsonEncode({
-        if (pickerId != null && pickerId.isNotEmpty) 'picker_id': pickerId,
-        if (courierId != null && courierId.isNotEmpty) 'courier_id': courierId,
+        if (pickerId != null) 'picker_id': pickerId,
+        if (courierId != null) 'courier_id': courierId,
       }),
     );
     if (res.statusCode != 200) {
       final body = jsonDecode(utf8.decode(res.bodyBytes));
-      throw Exception(body['error'] ?? 'Не удалось назначить исполнителя');
+      throw Exception(body['error'] ?? 'Не удалось обновить исполнителя');
     }
   }
 
