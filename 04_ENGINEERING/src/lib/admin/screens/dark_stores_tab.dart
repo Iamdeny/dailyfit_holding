@@ -1,0 +1,267 @@
+import 'package:flutter/material.dart';
+import '../../core/theme/wolt_colors.dart';
+import '../models/admin_models.dart';
+import '../services/admin_api.dart';
+
+class DarkStoresTab extends StatelessWidget {
+  final AdminApi api;
+  final List<DarkStoreModel> stores;
+  final Future<void> Function() onChanged;
+
+  const DarkStoresTab({
+    super.key,
+    required this.api,
+    required this.stores,
+    required this.onChanged,
+  });
+
+  void openStoreDialog(BuildContext context, {DarkStoreModel? existing}) {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final addressCtrl =
+        TextEditingController(text: existing?.address ?? 'г. Мирный, ');
+    final latCtrl =
+        TextEditingController(text: (existing?.latitude ?? 62.5477).toString());
+    final lonCtrl = TextEditingController(
+        text: (existing?.longitude ?? 113.9809).toString());
+    final radiusCtrl = TextEditingController(
+        text: (existing?.deliveryRadiusM ?? 5000).toString());
+    final openCtrl = TextEditingController(text: existing?.openTime ?? '08:00');
+    final closeCtrl =
+        TextEditingController(text: existing?.closeTime ?? '23:00');
+    bool isActive = existing?.isActive ?? true;
+    bool isSaving = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: WoltColors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+              existing == null ? 'Новый даркстор' : 'Редактировать даркстор',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                        labelText: 'Название точки',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)))),
+                const SizedBox(height: 12),
+                TextField(
+                    controller: addressCtrl,
+                    decoration: InputDecoration(
+                        labelText: 'Адрес склада',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)))),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                        child: TextField(
+                            controller: latCtrl,
+                            decoration: InputDecoration(
+                                labelText: 'Широта (Lat)',
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12))))),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: TextField(
+                            controller: lonCtrl,
+                            decoration: InputDecoration(
+                                labelText: 'Долгота (Lon)',
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12))))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                    controller: radiusCtrl,
+                    decoration: InputDecoration(
+                        labelText: 'Радиус доставки (м)',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)))),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: openCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Открытие (ЧЧ:ММ)',
+                          hintText: '08:00',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: closeCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Закрытие (ЧЧ:ММ)',
+                          hintText: '23:00',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Прием заказов активен'),
+                  activeThumbColor: WoltColors.primary,
+                  value: isActive,
+                  onChanged: (v) => setDialogState(() => isActive = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                child: const Text('Отмена')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: WoltColors.primary,
+                  foregroundColor: Colors.white),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      setDialogState(() => isSaving = true);
+                      try {
+                        final lat = double.parse(latCtrl.text.trim());
+                        final lon = double.parse(lonCtrl.text.trim());
+                        final radius = int.parse(radiusCtrl.text.trim());
+                        final openT = openCtrl.text.trim().isEmpty
+                            ? '08:00'
+                            : openCtrl.text.trim();
+                        final closeT = closeCtrl.text.trim().isEmpty
+                            ? '23:00'
+                            : closeCtrl.text.trim();
+                        if (existing == null) {
+                          await api.createDarkStore(
+                            name: nameCtrl.text.trim(),
+                            address: addressCtrl.text.trim(),
+                            latitude: lat,
+                            longitude: lon,
+                            radiusM: radius,
+                            isActive: isActive,
+                            openTime: openT,
+                            closeTime: closeT,
+                          );
+                        } else {
+                          await api.updateDarkStore(DarkStoreModel(
+                            id: existing.id,
+                            name: nameCtrl.text.trim(),
+                            address: addressCtrl.text.trim(),
+                            latitude: lat,
+                            longitude: lon,
+                            deliveryRadiusM: radius,
+                            isActive: isActive,
+                            openTime: openT,
+                            closeTime: closeT,
+                          ));
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await onChanged();
+                      } catch (e) {
+                        setDialogState(() => isSaving = false);
+                      }
+                    },
+              child: Text(isSaving ? 'Сохранение...' : 'Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: WoltColors.surface,
+        title: const Text('Управление дарксторами',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: WoltColors.primary,
+                  foregroundColor: Colors.white),
+              onPressed: () => openStoreDialog(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Добавить даркстор'),
+            ),
+          ),
+        ],
+      ),
+      body: ListView.separated(
+        padding: const EdgeInsets.all(24),
+        itemCount: stores.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final store = stores[index];
+          return Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+                color: WoltColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: WoltColors.border)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          '${store.name} (${store.isActive ? "Открыт" : "Закрыт"})',
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Text(
+                          '${store.address} • Радиус: ${store.deliveryRadiusM} м • Режим: ${store.openTime}–${store.closeTime}',
+                          style:
+                              const TextStyle(color: WoltColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: store.isActive,
+                  activeThumbColor: WoltColors.primary,
+                  onChanged: (v) async {
+                    await api.updateDarkStore(DarkStoreModel(
+                      id: store.id,
+                      name: store.name,
+                      address: store.address,
+                      latitude: store.latitude,
+                      longitude: store.longitude,
+                      deliveryRadiusM: store.deliveryRadiusM,
+                      isActive: v,
+                      openTime: store.openTime,
+                      closeTime: store.closeTime,
+                    ));
+                    await onChanged();
+                  },
+                ),
+                IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => openStoreDialog(context, existing: store)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
