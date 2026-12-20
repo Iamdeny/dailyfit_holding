@@ -59,3 +59,23 @@ type InsightsResponse struct {
 	CancelRatePct    float64          `json:"cancel_rate_pct"`
 	TopProducts      []TopProductStat `json:"top_products"`
 }
+type OrderDetailItem struct {
+	ProductID   string  `json:"product_id"`
+	ProductName string  `json:"product_name"`
+	ExternalID  string  `json:"external_id"`
+	ImageURL    string  `json:"image_url"`
+	Quantity    int     `json:"quantity"`
+	UnitPrice   float64 `json:"unit_price"`
+	TotalPrice  float64 `json:"total_price"`
+}
+
+type OrderTimelineEvent struct {
+	EventType string    `json:"event_type"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type OrderDetailsResponse struct {
+	OrderID  string               `json:"order_id"`
+	Items    []OrderDetailItem    `json:"items"`
+	Timeline []OrderTimelineEvent `json:"timeline"`
+}

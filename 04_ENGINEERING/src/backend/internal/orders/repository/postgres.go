@@ -1907,3 +1907,90 @@ func (r *PostgresRepository) GetAdminInsights(
 	}
 	return &res, rows.Err()
 }
+
+func (r *PostgresRepository) GetOrderDetails(
+	ctx context.Context,
+	orderID string,
+) (*domain.OrderDetailsResponse, error) {
+	if orderID == "" {
+		return nil, fmt.Errorf("order id is required")
+	}
+
+	res := &domain.OrderDetailsResponse{
+		OrderID:  orderID,
+		Items:    make([]domain.OrderDetailItem, 0),
+		Timeline: make([]domain.OrderTimelineEvent, 0),
+	}
+
+	itemRows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			oi.product_id::text,
+			COALESCE(oi.product_name, COALESCE(p.name, 'Товар')),
+			COALESCE(p.external_id, ''),
+			COALESCE(p.image_url, ''),
+			oi.quantity,
+			COALESCE(oi.unit_price, 0)::float8,
+			COALESCE(oi.total_price, 0)::float8
+		FROM order_items oi
+		LEFT JOIN products p ON p.id = oi.product_id
+		WHERE oi.order_id = $1
+		ORDER BY oi.created_at
+		`,
+		orderID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer itemRows.Close()
+
+	for itemRows.Next() {
+		var item domain.OrderDetailItem
+		if err := itemRows.Scan(
+			&item.ProductID,
+			&item.ProductName,
+			&item.ExternalID,
+			&item.ImageURL,
+			&item.Quantity,
+			&item.UnitPrice,
+			&item.TotalPrice,
+		); err != nil {
+			return nil, err
+		}
+		res.Items = append(res.Items, item)
+	}
+	if err := itemRows.Err(); err != nil {
+		return nil, err
+	}
+
+	eventRows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			event_type,
+			created_at
+		FROM order_events
+		WHERE order_id = $1
+		ORDER BY created_at ASC
+		`,
+		orderID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer eventRows.Close()
+
+	for eventRows.Next() {
+		var ev domain.OrderTimelineEvent
+		if err := eventRows.Scan(&ev.EventType, &ev.CreatedAt); err != nil {
+			return nil, err
+		}
+		res.Timeline = append(res.Timeline, ev)
+	}
+	if err := eventRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}

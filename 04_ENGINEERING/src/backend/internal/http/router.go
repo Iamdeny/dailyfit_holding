@@ -98,6 +98,8 @@ func NewRouter(
 		r.Post("/api/v1/admin/users", authHandler.UpsertAdminUser)
 		r.Post("/api/v1/admin/orders/{id}/reassign", orderHandler.AdminReassignStaff)
 		r.Get("/api/v1/admin/insights", orderHandler.GetAdminInsights)
+		r.Get("/api/v1/admin/orders/{id}/details", orderHandler.GetOrderDetails)
+
 
 
 

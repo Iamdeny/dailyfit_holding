@@ -287,6 +287,18 @@ class AdminApi {
     final data = jsonDecode(utf8.decode(res.bodyBytes));
     return InsightsModel.fromJson(data);
   }
+
+  Future<OrderDetailsModel> fetchOrderDetails(String orderId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/admin/orders/$orderId/details'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Ошибка загрузки деталей заказа: ${res.body}');
+    }
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
+    return OrderDetailsModel.fromJson(data);
+  }
 }
 
 class DarkStoreModel {
@@ -460,6 +472,72 @@ class AdminOrderModel {
           .map((i) => AdminOrderItem(
                 productId: i['product_id']?.toString() ?? '',
                 quantity: (i['quantity'] as num?)?.toInt() ?? 1,
+              ))
+          .toList(),
+    );
+  }
+}
+
+class OrderReceiptItem {
+  final String productId;
+  final String productName;
+  final String externalId;
+  final String imageUrl;
+  final int quantity;
+  final double unitPrice;
+  final double totalPrice;
+
+  OrderReceiptItem({
+    required this.productId,
+    required this.productName,
+    required this.externalId,
+    required this.imageUrl,
+    required this.quantity,
+    required this.unitPrice,
+    required this.totalPrice,
+  });
+}
+
+class OrderTimelineItem {
+  final String eventType;
+  final DateTime createdAt;
+
+  OrderTimelineItem({required this.eventType, required this.createdAt});
+}
+
+class OrderDetailsModel {
+  final String orderId;
+  final List<OrderReceiptItem> items;
+  final List<OrderTimelineItem> timeline;
+
+  OrderDetailsModel({
+    required this.orderId,
+    required this.items,
+    required this.timeline,
+  });
+
+  factory OrderDetailsModel.fromJson(Map<String, dynamic> json) {
+    final rawItems = (json['items'] as List?) ?? [];
+    final rawEvents = (json['timeline'] as List?) ?? [];
+    return OrderDetailsModel(
+      orderId: json['order_id']?.toString() ?? '',
+      items: rawItems
+          .map((e) => OrderReceiptItem(
+                productId: e['product_id']?.toString() ?? '',
+                productName: e['product_name']?.toString() ?? 'Товар',
+                externalId: e['external_id']?.toString() ?? '',
+                imageUrl: e['image_url']?.toString() ?? '',
+                quantity: (e['quantity'] as num?)?.toInt() ?? 1,
+                unitPrice: (e['unit_price'] as num?)?.toDouble() ?? 0.0,
+                totalPrice: (e['total_price'] as num?)?.toDouble() ?? 0.0,
+              ))
+          .toList(),
+      timeline: rawEvents
+          .map((e) => OrderTimelineItem(
+                eventType: e['event_type']?.toString() ?? '',
+                createdAt: DateTime.tryParse(e['created_at']?.toString() ?? '')
+                        ?.toLocal() ??
+                    DateTime.now(),
               ))
           .toList(),
     );
@@ -2410,6 +2488,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   int daysFilter = 0; // 0 - Всё время, 1 - Сегодня, 7 - 7 дней
   String sortOrder = 'newest'; // newest, oldest, amount_desc, amount_asc
   bool isLoading = true;
+  AdminOrderModel? selectedOrder;
   Timer? pollTimer;
   bool autoRefresh = true;
 
@@ -2467,6 +2546,10 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
         allUsers = loadedUsers;
         userNames = uMap;
         productNames = loadedNames;
+        if (selectedOrder != null) {
+          final updated = loadedOrders.where((o) => o.id == selectedOrder!.id);
+          selectedOrder = updated.isNotEmpty ? updated.first : null;
+        }
         isLoading = false;
       });
     } catch (e) {
@@ -2854,350 +2937,424 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   Widget build(BuildContext context) {
     final visible = filteredOrders;
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: WoltColors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Row(
-          children: [
-            const Text('Мониторинг заказов',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(width: 16),
-            DropdownButton<String>(
-              value: storeFilter,
-              underline: const SizedBox(),
-              style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: WoltColors.primary),
-              items: [
-                const DropdownMenuItem(
-                    value: 'all', child: Text('Все дарксторы')),
-                ...widget.stores.map(
-                    (s) => DropdownMenuItem(value: s.id, child: Text(s.name))),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => storeFilter = v);
-              },
-            ),
-          ],
-        ),
-        actions: [
-          Row(
-            children: [
-              const Text('Авто 10с',
-                  style:
-                      TextStyle(fontSize: 13, color: WoltColors.textSecondary)),
-              const SizedBox(width: 4),
-              Switch(
-                value: autoRefresh,
-                activeThumbColor: WoltColors.primary,
-                onChanged: (v) => setState(() => autoRefresh = v),
+    return Row(
+      children: [
+        Expanded(
+          child: Scaffold(
+            appBar: AppBar(
+              backgroundColor: WoltColors.surface,
+              surfaceTintColor: Colors.transparent,
+              title: Row(
+                children: [
+                  const Text('Мониторинг заказов',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(width: 16),
+                  DropdownButton<String>(
+                    value: storeFilter,
+                    underline: const SizedBox(),
+                    style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: WoltColors.primary),
+                    items: [
+                      const DropdownMenuItem(
+                          value: 'all', child: Text('Все дарксторы')),
+                      ...widget.stores.map((s) =>
+                          DropdownMenuItem(value: s.id, child: Text(s.name))),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => storeFilter = v);
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh, color: WoltColors.primary),
-            tooltip: 'Обновить заказы',
-            onPressed: () => loadData(),
-          ),
-          const SizedBox(width: 12),
-        ],
-      ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            color: WoltColors.surface,
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    buildChip('Активные', 'active'),
-                    buildChip('Все (${orders.length})', 'all'),
-                    buildChip('Новые', 'confirmed'),
-                    buildChip('В сборке', 'assembling'),
-                    buildChip('Готовые', 'ready'),
-                    buildChip('В пути', 'delivering'),
-                    buildChip('Доставлены', 'delivered'),
-                    buildChip('Отменены', 'cancelled'),
-                  ],
-                ),
-                const SizedBox(height: 12),
+              actions: [
                 Row(
                   children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 40,
-                        child: TextField(
-                          onChanged: (v) => setState(() => searchQuery = v),
-                          decoration: InputDecoration(
-                            hintText:
-                                'Поиск по номеру DF-..., адресу или телефону клиента...',
-                            prefixIcon: const Icon(Icons.search,
-                                size: 18, color: WoltColors.textSecondary),
-                            filled: true,
-                            fillColor: WoltColors.background,
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 12),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide.none,
+                    const Text('Авто 10с',
+                        style: TextStyle(
+                            fontSize: 13, color: WoltColors.textSecondary)),
+                    const SizedBox(width: 4),
+                    Switch(
+                      value: autoRefresh,
+                      activeThumbColor: WoltColors.primary,
+                      onChanged: (v) => setState(() => autoRefresh = v),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh, color: WoltColors.primary),
+                  tooltip: 'Обновить заказы',
+                  onPressed: () => loadData(),
+                ),
+                const SizedBox(width: 12),
+              ],
+            ),
+            body: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  color: WoltColors.surface,
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          buildChip('Активные', 'active'),
+                          buildChip('Все (${orders.length})', 'all'),
+                          buildChip('Новые', 'confirmed'),
+                          buildChip('В сборке', 'assembling'),
+                          buildChip('Готовые', 'ready'),
+                          buildChip('В пути', 'delivering'),
+                          buildChip('Доставлены', 'delivered'),
+                          buildChip('Отменены', 'cancelled'),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 40,
+                              child: TextField(
+                                onChanged: (v) =>
+                                    setState(() => searchQuery = v),
+                                decoration: InputDecoration(
+                                  hintText:
+                                      'Поиск по номеру DF-..., адресу или телефону клиента...',
+                                  prefixIcon: const Icon(Icons.search,
+                                      size: 18,
+                                      color: WoltColors.textSecondary),
+                                  filled: true,
+                                  fillColor: WoltColors.background,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    if (statusFilter == 'active') ...[
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: WoltColors.primaryLight,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.sort,
-                                size: 16, color: WoltColors.primary),
-                            SizedBox(width: 6),
-                            Text(
-                              'Сортировка: по срочности (SLA)',
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: WoltColors.primary),
+                          if (statusFilter == 'active') ...[
+                            const SizedBox(width: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: WoltColors.primaryLight,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.sort,
+                                      size: 16, color: WoltColors.primary),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Сортировка: по срочности (SLA)',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: WoltColors.primary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(width: 12),
+                            Container(
+                              height: 40,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: WoltColors.background,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<int>(
+                                  value: daysFilter,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: WoltColors.textMain),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 0, child: Text('За всё время')),
+                                    DropdownMenuItem(
+                                        value: 1,
+                                        child: Text('За сегодня (24ч)')),
+                                    DropdownMenuItem(
+                                        value: 7, child: Text('За 7 дней')),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null)
+                                      setState(() => daysFilter = v);
+                                  },
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              height: 40,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: WoltColors.background,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  value: sortOrder,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: WoltColors.textMain),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 'newest',
+                                        child: Text('Сначала новые')),
+                                    DropdownMenuItem(
+                                        value: 'oldest',
+                                        child: Text('Сначала старые')),
+                                    DropdownMenuItem(
+                                        value: 'amount_desc',
+                                        child: Text('Дорогие сверху ↓')),
+                                    DropdownMenuItem(
+                                        value: 'amount_asc',
+                                        child: Text('Дешёвые сверху ↑')),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null)
+                                      setState(() => sortOrder = v);
+                                  },
+                                ),
+                              ),
                             ),
                           ],
-                        ),
-                      ),
-                    ] else ...[
-                      const SizedBox(width: 12),
-                      Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: WoltColors.background,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<int>(
-                            value: daysFilter,
-                            style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: WoltColors.textMain),
-                            items: const [
-                              DropdownMenuItem(
-                                  value: 0, child: Text('За всё время')),
-                              DropdownMenuItem(
-                                  value: 1, child: Text('За сегодня (24ч)')),
-                              DropdownMenuItem(
-                                  value: 7, child: Text('За 7 дней')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setState(() => daysFilter = v);
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: WoltColors.background,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: sortOrder,
-                            style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: WoltColors.textMain),
-                            items: const [
-                              DropdownMenuItem(
-                                  value: 'newest',
-                                  child: Text('Сначала новые')),
-                              DropdownMenuItem(
-                                  value: 'oldest',
-                                  child: Text('Сначала старые')),
-                              DropdownMenuItem(
-                                  value: 'amount_desc',
-                                  child: Text('Дорогие сверху ↓')),
-                              DropdownMenuItem(
-                                  value: 'amount_asc',
-                                  child: Text('Дешёвые сверху ↑')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setState(() => sortOrder = v);
-                            },
-                          ),
-                        ),
+                        ],
                       ),
                     ],
-                  ],
+                  ),
+                ),
+                const Divider(height: 1, color: WoltColors.border),
+                Expanded(
+                  child: isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : visible.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Заказов по выбранному фильтру нет',
+                                style: TextStyle(
+                                    color: WoltColors.textSecondary,
+                                    fontSize: 16),
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.all(24),
+                              itemCount: visible.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final o = visible[index];
+                                final isSelected = selectedOrder?.id == o.id;
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () =>
+                                      setState(() => selectedOrder = o),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(18),
+                                    decoration: BoxDecoration(
+                                      color: WoltColors.surface,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? WoltColors.primary
+                                            : WoltColors.border,
+                                        width: isSelected ? 2 : 1,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(o.shortNumber,
+                                                style: const TextStyle(
+                                                    fontSize: 17,
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+                                            const SizedBox(width: 10),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: statusBg(o.status),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                statusRu(o.status),
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: statusFg(o.status),
+                                                ),
+                                              ),
+                                            ),
+                                            slaBadge(o),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              '• ${storeName(o.darkStoreId)}',
+                                              style: const TextStyle(
+                                                  fontSize: 13,
+                                                  color:
+                                                      WoltColors.textSecondary),
+                                            ),
+                                            const Spacer(),
+                                            Text(
+                                              '${o.totalAmount.toStringAsFixed(0)} ₽',
+                                              style: const TextStyle(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.bold),
+                                            ),
+                                            if (o.status != 'delivered' &&
+                                                o.status != 'cancelled') ...[
+                                              const SizedBox(width: 10),
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    openStatusDialog(o),
+                                                icon: const Icon(Icons.sync_alt,
+                                                    size: 16),
+                                                label: const Text('Статус'),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    openReassignDialog(o),
+                                                icon: const Icon(
+                                                    Icons.person_pin_outlined,
+                                                    size: 16),
+                                                label:
+                                                    const Text('Исполнители'),
+                                              ),
+                                            ],
+                                            if (canCancel(o.status)) ...[
+                                              const SizedBox(width: 10),
+                                              OutlinedButton.icon(
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor:
+                                                      WoltColors.statusOffText,
+                                                  side: const BorderSide(
+                                                      color: WoltColors
+                                                          .statusOffText),
+                                                ),
+                                                onPressed: () =>
+                                                    confirmCancel(o),
+                                                icon: const Icon(
+                                                    Icons.cancel_outlined,
+                                                    size: 16),
+                                                label: const Text('Отменить'),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Адрес: ${o.address} • Клиент: ${userNames[o.userId] ?? o.userId}',
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              color: WoltColors.textMain),
+                                        ),
+                                        if (o.pickerId != null ||
+                                            o.courierId != null) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${o.pickerId != null ? "Сборщик: ${userNames[o.pickerId!] ?? o.pickerId!}   " : ""}${o.courierId != null ? "Курьер: ${userNames[o.courierId!] ?? o.courierId!}" : ""}',
+                                            style: const TextStyle(
+                                                fontSize: 13,
+                                                color:
+                                                    WoltColors.textSecondary),
+                                          ),
+                                        ],
+                                        if (o.items.isNotEmpty) ...[
+                                          const SizedBox(height: 10),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            children: o.items.map((item) {
+                                              final title = productNames[
+                                                      item.productId] ??
+                                                  'Товар';
+                                              return Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: WoltColors.background,
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  '$title × ${item.quantity}',
+                                                  style: const TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w500),
+                                                ),
+                                              );
+                                            }).toList(),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: WoltColors.border),
-          Expanded(
-            child: isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : visible.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Заказов по выбранному фильтру нет',
-                          style: TextStyle(
-                              color: WoltColors.textSecondary, fontSize: 16),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(24),
-                        itemCount: visible.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final o = visible[index];
-                          return Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: WoltColors.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: WoltColors.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(o.shortNumber,
-                                        style: const TextStyle(
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.bold)),
-                                    const SizedBox(width: 10),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: statusBg(o.status),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        statusRu(o.status),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: statusFg(o.status),
-                                        ),
-                                      ),
-                                    ),
-                                    slaBadge(o),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      '• ${storeName(o.darkStoreId)}',
-                                      style: const TextStyle(
-                                          fontSize: 13,
-                                          color: WoltColors.textSecondary),
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      '${o.totalAmount.toStringAsFixed(0)} ₽',
-                                      style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                    if (o.status != 'delivered' &&
-                                        o.status != 'cancelled') ...[
-                                      const SizedBox(width: 10),
-                                      OutlinedButton.icon(
-                                        onPressed: () => openStatusDialog(o),
-                                        icon: const Icon(Icons.sync_alt,
-                                            size: 16),
-                                        label: const Text('Статус'),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      OutlinedButton.icon(
-                                        onPressed: () => openReassignDialog(o),
-                                        icon: const Icon(
-                                            Icons.person_pin_outlined,
-                                            size: 16),
-                                        label: const Text('Исполнители'),
-                                      ),
-                                    ],
-                                    if (canCancel(o.status)) ...[
-                                      const SizedBox(width: 10),
-                                      OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor:
-                                              WoltColors.statusOffText,
-                                          side: const BorderSide(
-                                              color: WoltColors.statusOffText),
-                                        ),
-                                        onPressed: () => confirmCancel(o),
-                                        icon: const Icon(Icons.cancel_outlined,
-                                            size: 16),
-                                        label: const Text('Отменить'),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  'Адрес: ${o.address} • Клиент: ${userNames[o.userId] ?? o.userId}',
-                                  style: const TextStyle(
-                                      fontSize: 14, color: WoltColors.textMain),
-                                ),
-                                if (o.pickerId != null ||
-                                    o.courierId != null) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${o.pickerId != null ? "Сборщик: ${userNames[o.pickerId!] ?? o.pickerId!}   " : ""}${o.courierId != null ? "Курьер: ${userNames[o.courierId!] ?? o.courierId!}" : ""}',
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        color: WoltColors.textSecondary),
-                                  ),
-                                ],
-                                if (o.items.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: o.items.map((item) {
-                                      final title =
-                                          productNames[item.productId] ??
-                                              'Товар';
-                                      return Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: WoltColors.background,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          '$title × ${item.quantity}',
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w500),
-                                        ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        }),
+        ),
+        if (selectedOrder != null) ...[
+          const VerticalDivider(width: 1, color: WoltColors.border),
+          SizedBox(
+            width: 420,
+            child: OrderDetailsDrawer(
+              api: widget.api,
+              order: selectedOrder!,
+              storeName: storeName(selectedOrder!.darkStoreId),
+              clientInfo:
+                  userNames[selectedOrder!.userId] ?? selectedOrder!.userId,
+              pickerInfo: selectedOrder!.pickerId != null
+                  ? (userNames[selectedOrder!.pickerId!] ??
+                      selectedOrder!.pickerId!)
+                  : null,
+              courierInfo: selectedOrder!.courierId != null
+                  ? (userNames[selectedOrder!.courierId!] ??
+                      selectedOrder!.courierId!)
+                  : null,
+              statusText: statusRu(selectedOrder!.status),
+              statusBg: statusBg(selectedOrder!.status),
+              statusFg: statusFg(selectedOrder!.status),
+              onClose: () => setState(() => selectedOrder = null),
+              onOpenStatus: () => openStatusDialog(selectedOrder!),
+              onOpenReassign: () => openReassignDialog(selectedOrder!),
+              onCancel: canCancel(selectedOrder!.status)
+                  ? () => confirmCancel(selectedOrder!)
+                  : null,
+            ),
           ),
         ],
-      ),
+      ],
     );
   }
 
@@ -3255,6 +3412,356 @@ Widget slaBadge(AdminOrderModel o) {
       ],
     ),
   );
+}
+
+class OrderDetailsDrawer extends StatefulWidget {
+  final AdminApi api;
+  final AdminOrderModel order;
+  final String storeName;
+  final String clientInfo;
+  final String? pickerInfo;
+  final String? courierInfo;
+  final String statusText;
+  final Color statusBg;
+  final Color statusFg;
+  final VoidCallback onClose;
+  final VoidCallback onOpenStatus;
+  final VoidCallback onOpenReassign;
+  final VoidCallback? onCancel;
+
+  const OrderDetailsDrawer({
+    super.key,
+    required this.api,
+    required this.order,
+    required this.storeName,
+    required this.clientInfo,
+    this.pickerInfo,
+    this.courierInfo,
+    required this.statusText,
+    required this.statusBg,
+    required this.statusFg,
+    required this.onClose,
+    required this.onOpenStatus,
+    required this.onOpenReassign,
+    this.onCancel,
+  });
+
+  @override
+  State<OrderDetailsDrawer> createState() => OrderDetailsDrawerState();
+}
+
+class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
+  OrderDetailsModel? details;
+  bool isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    loadDetails();
+  }
+
+  @override
+  void didUpdateWidget(covariant OrderDetailsDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.order.id != widget.order.id ||
+        oldWidget.order.status != widget.order.status) {
+      loadDetails();
+    }
+  }
+
+  Future<void> loadDetails() async {
+    setState(() => isLoading = true);
+    try {
+      final res = await widget.api.fetchOrderDetails(widget.order.id);
+      if (!mounted) return;
+      setState(() {
+        details = res;
+        isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+    }
+  }
+
+  String eventLabel(String type) {
+    switch (type) {
+      case 'order.created':
+        return 'Заказ создан клиентом';
+      case 'order.confirmed':
+        return 'Подтвержден и передан на склад';
+      case 'order.picker_assigned':
+        return 'Назначен сборщик';
+      case 'order.assembling':
+        return 'Сборка началась';
+      case 'order.ready':
+        return 'Заказ собран и готов к выдаче';
+      case 'order.courier_assigned':
+        return 'Назначен курьер';
+      case 'order.staff_reassigned':
+        return 'Исполнители изменены администратором';
+      case 'order.delivering':
+        return 'Курьер выехал к клиенту';
+      case 'order.delivered':
+        return 'Заказ вручен клиенту';
+      case 'order.cancelled':
+        return 'Заказ отменен';
+      default:
+        return type;
+    }
+  }
+
+  String formatTime(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final mo = dt.month.toString().padLeft(2, '0');
+    return '$d.$mo $h:$m';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    final isClosed = o.status == 'delivered' || o.status == 'cancelled';
+
+    return Material(
+      color: WoltColors.surface,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+            child: Row(
+              children: [
+                Text(
+                  'Заказ ${o.shortNumber}',
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: widget.statusBg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    widget.statusText,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: widget.statusFg,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                    icon: const Icon(Icons.close), onPressed: widget.onClose),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: WoltColors.border),
+          Expanded(
+            child: isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: WoltColors.background,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Даркстор: ${widget.storeName}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 14)),
+                            const SizedBox(height: 6),
+                            Text('Клиент: ${widget.clientInfo}',
+                                style: const TextStyle(fontSize: 13)),
+                            const SizedBox(height: 4),
+                            Text('Адрес: ${o.address}',
+                                style: const TextStyle(fontSize: 13)),
+                            if (widget.pickerInfo != null) ...[
+                              const SizedBox(height: 4),
+                              Text('Сборщик: ${widget.pickerInfo}',
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      color: WoltColors.textSecondary)),
+                            ],
+                            if (widget.courierInfo != null) ...[
+                              const SizedBox(height: 4),
+                              Text('Курьер: ${widget.courierInfo}',
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      color: WoltColors.textSecondary)),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const Text('Состав заказа (чек)',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 10),
+                      if (details == null || details!.items.isEmpty)
+                        const Text('Позиции не найдены',
+                            style: TextStyle(color: WoltColors.textSecondary))
+                      else
+                        ...details!.items.map((item) => Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: WoltColors.border),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: WoltColors.background,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: item.imageUrl.isNotEmpty
+                                        ? Image.network(item.imageUrl,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) =>
+                                                const Icon(
+                                                    Icons.fastfood_outlined,
+                                                    size: 18))
+                                        : const Icon(Icons.fastfood_outlined,
+                                            size: 18),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(item.productName,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13)),
+                                        Text(
+                                          '${item.unitPrice.toStringAsFixed(0)} ₽ × ${item.quantity} шт${item.externalId.isNotEmpty ? " • 1С: ${item.externalId}" : ""}',
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              color: WoltColors.textSecondary),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    '${item.totalPrice.toStringAsFixed(0)} ₽',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14),
+                                  ),
+                                ],
+                              ),
+                            )),
+                      const Divider(height: 24, color: WoltColors.border),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Итого по заказу:',
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.bold)),
+                          Text('${o.totalAmount.toStringAsFixed(0)} ₽',
+                              style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: WoltColors.primary)),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      const Text('История заказа (Timeline)',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 10),
+                      if (details == null || details!.timeline.isEmpty)
+                        const Text('Событий пока нет',
+                            style: TextStyle(color: WoltColors.textSecondary))
+                      else
+                        ...details!.timeline.map((ev) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.circle,
+                                      size: 8, color: WoltColors.primary),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(eventLabel(ev.eventType),
+                                        style: const TextStyle(fontSize: 13)),
+                                  ),
+                                  Text(
+                                    formatTime(ev.createdAt),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        color: WoltColors.textSecondary),
+                                  ),
+                                ],
+                              ),
+                            )),
+                    ],
+                  ),
+          ),
+          if (!isClosed)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: WoltColors.border)),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onOpenStatus,
+                          icon: const Icon(Icons.sync_alt, size: 16),
+                          label: const Text('Статус'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onOpenReassign,
+                          icon: const Icon(Icons.person_pin_outlined, size: 16),
+                          label: const Text('Исполнители'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.onCancel != null) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: WoltColors.statusOffText,
+                          side:
+                              const BorderSide(color: WoltColors.statusOffText),
+                        ),
+                        onPressed: widget.onCancel,
+                        icon: const Icon(Icons.cancel_outlined, size: 16),
+                        label: const Text('Отменить заказ'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class InsightsTab extends StatefulWidget {

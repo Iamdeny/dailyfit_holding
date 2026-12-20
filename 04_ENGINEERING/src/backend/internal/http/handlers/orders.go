@@ -345,3 +345,29 @@ func (h *OrderHandler) GetAdminInsights(w http.ResponseWriter, r *http.Request) 
 
 	writeJSON(w, http.StatusOK, insights)
 }
+
+func (h *OrderHandler) GetOrderDetails(w http.ResponseWriter, r *http.Request) {
+	orderID := chi.URLParam(r, "id")
+	if orderID == "" {
+		writeError(w, http.StatusBadRequest, "order id is required")
+		return
+	}
+
+	_, actorRole, ok := h.extractActor(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if actorRole != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
+	details, err := h.orderService.GetOrderDetails(r.Context(), orderID)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, details)
+}
