@@ -91,26 +91,29 @@ func (r *PostgresRepository) CreateOrder(
 	err = tx.QueryRow(
 		ctx,
 		`
-		INSERT INTO orders (
-			user_id,
-			dark_store_id,
-			status,
-			delivery_address,
-			delivery_latitude,
-			delivery_longitude,
-			total_amount,
-			idempotency_key
-		)
-		VALUES (
-			$1,
-			$2,
-			'created',
-			$3,
-			$4,
-			$5,
-			0,
-			$6
-		)
+		  INSERT INTO orders (
+  		user_id,
+  		dark_store_id,
+  		status,
+  		delivery_address,
+  		delivery_comment,
+  		delivery_latitude,
+  		delivery_longitude,
+  		total_amount,
+  		idempotency_key
+  	)
+  	VALUES (
+  		$1,
+  		$2,
+  		'created',
+  		$3,
+  		$4,
+  		$5,
+  		$6,
+  		0,
+  		$7
+  	)
+
 		ON CONFLICT (idempotency_key)
 		DO NOTHING
 		RETURNING id::text
@@ -118,6 +121,7 @@ func (r *PostgresRepository) CreateOrder(
 		userID,
 		darkStoreID,
 		request.DeliveryAddress,
+		request.DeliveryComment,
 		request.Latitude,
 		request.Longitude,
 		request.IdempotencyKey,
@@ -1069,6 +1073,7 @@ func (r *PostgresRepository) getOrderByID(
 			o.dark_store_id::text,
 			o.status,
 			o.delivery_address,
+			COALESCE(o.delivery_comment, ''),
 			o.delivery_latitude,
 			o.delivery_longitude,
 			o.total_amount::float8,
@@ -1094,6 +1099,7 @@ func (r *PostgresRepository) getOrderByID(
 		&order.DarkStoreID,
 		&order.Status,
 		&order.DeliveryAddress,
+		&order.DeliveryComment,
 		&order.Latitude,
 		&order.Longitude,
 		&order.TotalAmount,
@@ -1302,6 +1308,7 @@ func (r *PostgresRepository) ListOrders(
 			o.dark_store_id::text,
 			o.status,
 			o.delivery_address,
+			COALESCE(o.delivery_comment, ''),
 			o.delivery_latitude,
 			o.delivery_longitude,
 			o.total_amount::float8,
@@ -1396,6 +1403,7 @@ func (r *PostgresRepository) ListOrders(
 			&order.DarkStoreID,
 			&order.Status,
 			&order.DeliveryAddress,
+			&order.DeliveryComment,
 			&order.Latitude,
 			&order.Longitude,
 			&order.TotalAmount,

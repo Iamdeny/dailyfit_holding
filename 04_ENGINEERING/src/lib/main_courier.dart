@@ -138,6 +138,7 @@ class CourierOrder {
   final double totalAmount;
   final DateTime? createdAt;
   final List<CourierOrderItem> items;
+  final String deliveryComment;
 
   CourierOrder({
     required this.id,
@@ -152,6 +153,7 @@ class CourierOrder {
     required this.totalAmount,
     this.createdAt,
     required this.items,
+    this.deliveryComment = '',
   });
 
   bool get isUnassignedReady =>
@@ -172,6 +174,7 @@ class CourierOrder {
       address: (json['delivery_address']?.toString().isNotEmpty ?? false)
           ? json['delivery_address'].toString()
           : 'Адрес не указан',
+      deliveryComment: json['delivery_comment']?.toString() ?? '',
       customerPhone: json['customer_phone']?.toString() ?? '',
       customerName: json['customer_name']?.toString() ?? '',
       latitude: (json['latitude'] as num?)?.toDouble() ?? 62.5477,
@@ -543,6 +546,17 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
             tooltip: 'Обновить',
             onPressed: () => loadOrders(),
           ),
+          IconButton(
+            icon: const Icon(Icons.logout, color: WoltColors.textSecondary),
+            tooltip: 'Завершить смену',
+            onPressed: () {
+              pollTimer?.cancel();
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (_) => const CourierLoginScreen()),
+              );
+            },
+          ),
           const SizedBox(width: 8),
         ],
         bottom: PreferredSize(
@@ -718,9 +732,9 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                               fontSize: 15, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          'Координаты: ${order.latitude.toStringAsFixed(4)}, ${order.longitude.toStringAsFixed(4)} • Нажмите, чтобы скопировать',
-                          style: const TextStyle(
+                        const Text(
+                          'Нажмите, чтобы скопировать адрес',
+                          style: TextStyle(
                               fontSize: 12, color: WoltColors.textSecondary),
                         ),
                       ],
@@ -732,6 +746,38 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
               ),
             ),
           ),
+          if (order.deliveryComment.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: WoltColors.statusRouteBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: WoltColors.statusRouteText.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline,
+                      size: 18, color: WoltColors.statusRouteText),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      order.deliveryComment,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: WoltColors.textMain,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [

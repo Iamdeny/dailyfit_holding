@@ -12,6 +12,7 @@ type CreateOrderRequest struct {
 	Latitude        float64     `json:"latitude"`
 	Longitude       float64     `json:"longitude"`
 	DeliveryAddress string      `json:"delivery_address"`
+	DeliveryComment string      `json:"delivery_comment"`
 	IdempotencyKey  string      `json:"idempotency_key"`
 	Items           []OrderItem `json:"items"`
 }
@@ -26,6 +27,7 @@ type Order struct {
 	DarkStoreID     string      `json:"dark_store_id"`
 	Status          string      `json:"status"`
 	DeliveryAddress string      `json:"delivery_address"`
+	DeliveryComment string      `json:"delivery_comment"`
 	Latitude        float64     `json:"latitude"`
 	Longitude       float64     `json:"longitude"`
 	TotalAmount     float64     `json:"total_amount"`
