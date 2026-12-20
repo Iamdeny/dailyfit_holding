@@ -2406,6 +2406,9 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   Map<String, String> productNames = {};
   String storeFilter = 'all';
   String statusFilter = 'active';
+  String searchQuery = '';
+  int daysFilter = 0; // 0 - Всё время, 1 - Сегодня, 7 - 7 дней
+  String sortOrder = 'newest'; // newest, oldest, amount_desc, amount_asc
   bool isLoading = true;
   Timer? pollTimer;
   bool autoRefresh = true;
@@ -2428,7 +2431,9 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   }
 
   Future<void> loadData({bool silent = false}) async {
-    if (!silent) setState(() => isLoading = true);
+    if (!silent) {
+      setState(() => isLoading = true);
+    }
     try {
       final results = await Future.wait([
         widget.api.fetchOrders(),
@@ -2446,14 +2451,17 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
             u.name.isNotEmpty ? '${u.name} (+${u.phone})' : '+${u.phone}';
       }
 
-      if (widget.stores.isNotEmpty) {
-        final storeProducts =
-            await widget.api.fetchProducts(widget.stores.first.id);
-        for (final p in storeProducts) {
-          loadedNames[p.id] = p.name;
-        }
+      // Подгружаем названия товаров со всех дарксторов
+      for (final st in widget.stores) {
+        try {
+          final storeProducts = await widget.api.fetchProducts(st.id);
+          for (final p in storeProducts) {
+            loadedNames[p.id] = p.name;
+          }
+        } catch (_) {}
       }
 
+      if (!mounted) return;
       setState(() {
         orders = loadedOrders;
         allUsers = loadedUsers;
@@ -2462,8 +2470,9 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
         isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
-      if (mounted) {
+      if (!silent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
       }
@@ -2683,14 +2692,62 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   }
 
   List<AdminOrderModel> get filteredOrders {
-    return orders.where((o) {
+    final now = DateTime.now();
+    final q = searchQuery.trim().toLowerCase();
+
+    final list = orders.where((o) {
       if (storeFilter != 'all' && o.darkStoreId != storeFilter) return false;
+
       if (statusFilter == 'active') {
-        return o.status != 'delivered' && o.status != 'cancelled';
+        if (o.status == 'delivered' || o.status == 'cancelled') return false;
+      } else if (statusFilter != 'all') {
+        if (o.status != statusFilter) return false;
       }
-      if (statusFilter == 'all') return true;
-      return o.status == statusFilter;
+
+      // Фильтр по периоду применяем в исторических вкладках
+      if (statusFilter != 'active' && daysFilter > 0 && o.createdAt != null) {
+        if (now.difference(o.createdAt!).inHours > daysFilter * 24) {
+          return false;
+        }
+      }
+
+      // Поиск по номеру DF-..., адресу или клиенту
+      if (q.isNotEmpty) {
+        final clientInfo = (userNames[o.userId] ?? o.userId).toLowerCase();
+        final matchesNumber = o.shortNumber.toLowerCase().contains(q) ||
+            o.id.toLowerCase().contains(q);
+        final matchesAddress = o.address.toLowerCase().contains(q);
+        final matchesClient = clientInfo.contains(q);
+        if (!matchesNumber && !matchesAddress && !matchesClient) return false;
+      }
+
+      return true;
     }).toList();
+
+    // В «Активных» автоматически поднимаем самые долгие по SLA наверх
+    if (statusFilter == 'active') {
+      list.sort((a, b) {
+        final da = a.createdAt ?? now;
+        final db = b.createdAt ?? now;
+        return da.compareTo(db);
+      });
+    } else {
+      list.sort((a, b) {
+        switch (sortOrder) {
+          case 'oldest':
+            return (a.createdAt ?? now).compareTo(b.createdAt ?? now);
+          case 'amount_desc':
+            return b.totalAmount.compareTo(a.totalAmount);
+          case 'amount_asc':
+            return a.totalAmount.compareTo(b.totalAmount);
+          case 'newest':
+          default:
+            return (b.createdAt ?? now).compareTo(a.createdAt ?? now);
+        }
+      });
+    }
+
+    return list;
   }
 
   String storeName(String id) {
@@ -2853,17 +2910,140 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
             width: double.infinity,
             color: WoltColors.surface,
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
-            child: Wrap(
-              spacing: 8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                buildChip('Активные', 'active'),
-                buildChip('Все (${orders.length})', 'all'),
-                buildChip('Новые', 'confirmed'),
-                buildChip('В сборке', 'assembling'),
-                buildChip('Готовые', 'ready'),
-                buildChip('В пути', 'delivering'),
-                buildChip('Доставлены', 'delivered'),
-                buildChip('Отменены', 'cancelled'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    buildChip('Активные', 'active'),
+                    buildChip('Все (${orders.length})', 'all'),
+                    buildChip('Новые', 'confirmed'),
+                    buildChip('В сборке', 'assembling'),
+                    buildChip('Готовые', 'ready'),
+                    buildChip('В пути', 'delivering'),
+                    buildChip('Доставлены', 'delivered'),
+                    buildChip('Отменены', 'cancelled'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: TextField(
+                          onChanged: (v) => setState(() => searchQuery = v),
+                          decoration: InputDecoration(
+                            hintText:
+                                'Поиск по номеру DF-..., адресу или телефону клиента...',
+                            prefixIcon: const Icon(Icons.search,
+                                size: 18, color: WoltColors.textSecondary),
+                            filled: true,
+                            fillColor: WoltColors.background,
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (statusFilter == 'active') ...[
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: WoltColors.primaryLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.sort,
+                                size: 16, color: WoltColors.primary),
+                            SizedBox(width: 6),
+                            Text(
+                              'Сортировка: по срочности (SLA)',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: WoltColors.primary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      const SizedBox(width: 12),
+                      Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: WoltColors.background,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<int>(
+                            value: daysFilter,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: WoltColors.textMain),
+                            items: const [
+                              DropdownMenuItem(
+                                  value: 0, child: Text('За всё время')),
+                              DropdownMenuItem(
+                                  value: 1, child: Text('За сегодня (24ч)')),
+                              DropdownMenuItem(
+                                  value: 7, child: Text('За 7 дней')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => daysFilter = v);
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: WoltColors.background,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: sortOrder,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: WoltColors.textMain),
+                            items: const [
+                              DropdownMenuItem(
+                                  value: 'newest',
+                                  child: Text('Сначала новые')),
+                              DropdownMenuItem(
+                                  value: 'oldest',
+                                  child: Text('Сначала старые')),
+                              DropdownMenuItem(
+                                  value: 'amount_desc',
+                                  child: Text('Дорогие сверху ↓')),
+                              DropdownMenuItem(
+                                  value: 'amount_asc',
+                                  child: Text('Дешёвые сверху ↑')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => sortOrder = v);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),
