@@ -7,6 +7,8 @@ import '../../../../core/theme/wolt_colors.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
+import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
+import '../../../dark_store/presentation/bloc/dark_store_state.dart';
 import '../../domain/models/order_model.dart';
 import '../bloc/order_bloc.dart';
 import '../bloc/order_event.dart';
@@ -25,6 +27,16 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _commentController = TextEditingController();
   PaymentMethod _selectedPayment = PaymentMethod.sbp;
   bool _isResolvingLocation = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final dsState = context.read<DarkStoreBloc>().state;
+    if (dsState is DarkStoreLoaded && dsState.activeAddress != null) {
+      _addressController.text = dsState.activeAddress!.address;
+      _commentController.text = dsState.activeAddress!.comment;
+    }
+  }
 
   @override
   void dispose() {

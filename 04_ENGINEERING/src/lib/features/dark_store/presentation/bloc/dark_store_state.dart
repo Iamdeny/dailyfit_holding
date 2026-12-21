@@ -1,4 +1,5 @@
 import '../../domain/models/dark_store.dart';
+import '../../domain/models/saved_address.dart';
 
 abstract class DarkStoreState {
   const DarkStoreState();
@@ -14,8 +15,14 @@ class DarkStoreLoading extends DarkStoreState {
 
 class DarkStoreLoaded extends DarkStoreState {
   final DarkStore darkStore;
+  final List<SavedAddress> savedAddresses;
+  final SavedAddress? activeAddress;
 
-  const DarkStoreLoaded(this.darkStore);
+  const DarkStoreLoaded(
+    this.darkStore, {
+    this.savedAddresses = const [],
+    this.activeAddress,
+  });
 }
 
 class DarkStoreError extends DarkStoreState {

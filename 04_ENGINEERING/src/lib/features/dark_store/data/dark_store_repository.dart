@@ -18,7 +18,7 @@ class DarkStoreRepository {
     required double longitude,
   }) async {
     final uri = Uri.parse(
-      '$baseUrl/api/v1/dark-stores/nearest',
+      '$baseUrl/api/v1/dark-stores/resolve',
     ).replace(
       queryParameters: {
         'lat': latitude.toString(),
