@@ -1,0 +1,241 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class ProductMeta {
+  final String name;
+  final String category;
+  final String barcode;
+  final String imageUrl;
+
+  const ProductMeta({
+    required this.name,
+    this.category = '',
+    this.barcode = '',
+    this.imageUrl = '',
+  });
+}
+
+class OrderItemModel {
+  final String productId;
+  final String name;
+  final String category;
+  final String barcode;
+  final String imageUrl;
+  final int quantity;
+  bool isPicked;
+
+  OrderItemModel({
+    required this.productId,
+    required this.name,
+    this.category = '',
+    this.barcode = '',
+    this.imageUrl = '',
+    required this.quantity,
+    this.isPicked = false,
+  });
+}
+
+class PickerOrder {
+  final String id;
+  final String shortNumber;
+  final String status; // confirmed, assembling, ready
+  final String darkStoreId;
+  final DateTime createdAt;
+  final List<OrderItemModel> items;
+
+  PickerOrder({
+    required this.id,
+    required this.shortNumber,
+    required this.status,
+    this.darkStoreId = '',
+    required this.createdAt,
+    required this.items,
+  });
+
+  factory PickerOrder.fromJson(
+    Map<String, dynamic> json,
+    Map<String, ProductMeta> catalog,
+  ) {
+    final rawId = json['id']?.toString() ?? '';
+    final shortId =
+        rawId.length >= 6 ? 'DF-${rawId.substring(0, 6).toUpperCase()}' : rawId;
+    final rawItems = (json['items'] as List?) ?? [];
+
+    DateTime parsedCreated = DateTime.now();
+    final rawDate = json['created_at']?.toString();
+    if (rawDate != null && rawDate.isNotEmpty) {
+      parsedCreated = DateTime.tryParse(rawDate)?.toLocal() ?? DateTime.now();
+    }
+
+    return PickerOrder(
+      id: rawId,
+      shortNumber: shortId,
+      status: json['status']?.toString() ?? 'confirmed',
+      darkStoreId: json['dark_store_id']?.toString() ?? '',
+      createdAt: parsedCreated,
+      items: rawItems.map((i) {
+        final pid = i['product_id']?.toString() ?? '';
+        final meta = catalog[pid];
+        return OrderItemModel(
+          productId: pid,
+          name: meta?.name ??
+              'Товар (${pid.length >= 6 ? pid.substring(0, 6) : pid})',
+          category: meta?.category ?? '',
+          barcode: meta?.barcode ?? '',
+          imageUrl: meta?.imageUrl ?? '',
+          quantity: (i['quantity'] as num?)?.toInt() ?? 1,
+        );
+      }).toList(),
+    );
+  }
+}
+
+class PickerApi {
+  static String get baseUrl => 'http://localhost:8080/api/v1';
+
+  String? token;
+  String staffPhone = '';
+  String staffName = '';
+  String activeDarkStoreId = '';
+  String activeDarkStoreName = '';
+  Map<String, ProductMeta> catalogMeta = {};
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Future<void> login(String phone) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/dev/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'phone': phone}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Ошибка входа (${res.statusCode}): ${res.body}');
+    }
+    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    token = data['access_token']?.toString();
+    staffPhone = phone;
+
+    final user = data['user'] as Map<String, dynamic>?;
+    if (user != null) {
+      staffName = user['name']?.toString() ?? '';
+      activeDarkStoreId = user['home_dark_store_id']?.toString() ?? '';
+    }
+
+    await _resolveStoreIfNeeded();
+    await loadCatalogMeta();
+  }
+
+  Future<void> _resolveStoreIfNeeded() async {
+    try {
+      final res = await http.get(
+        Uri.parse('$baseUrl/dark-stores/resolve?lat=62.5477&lon=113.9809'),
+      );
+      if (res.statusCode == 200) {
+        final store =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        if (activeDarkStoreId.isEmpty) {
+          activeDarkStoreId = store['id']?.toString() ?? '';
+        }
+        if (activeDarkStoreId == store['id']?.toString()) {
+          activeDarkStoreName = store['name']?.toString() ?? '';
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> loadCatalogMeta() async {
+    try {
+      final uri = activeDarkStoreId.isNotEmpty
+          ? Uri.parse(
+              '$baseUrl/catalog?lat=62.5477&lon=113.9809&dark_store_id=$activeDarkStoreId',
+            )
+          : Uri.parse('$baseUrl/catalog?lat=62.5477&lon=113.9809');
+
+      final res = await http.get(uri);
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        final List list = decoded is List
+            ? decoded
+            : (decoded['products'] ?? decoded['items'] ?? []);
+        final updated = <String, ProductMeta>{};
+        for (final p in list) {
+          final id = p['id']?.toString() ?? '';
+          final name = p['name']?.toString() ?? '';
+          if (id.isNotEmpty && name.isNotEmpty) {
+            updated[id] = ProductMeta(
+              name: name,
+              category: p['category']?.toString() ?? '',
+              barcode: p['barcode']?.toString() ?? '',
+              imageUrl: p['image_url']?.toString() ?? '',
+            );
+          }
+        }
+        catalogMeta = updated;
+      }
+    } catch (_) {}
+  }
+
+  Future<List<PickerOrder>> fetchOrders() async {
+    if (activeDarkStoreId.isEmpty) {
+      await _resolveStoreIfNeeded();
+    }
+    if (catalogMeta.isEmpty) {
+      await loadCatalogMeta();
+    }
+
+    final res = await http.get(
+      Uri.parse('$baseUrl/orders?limit=50&offset=0'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception(
+        'Ошибка загрузки заказов (${res.statusCode}): ${res.body}',
+      );
+    }
+
+    final List list = jsonDecode(utf8.decode(res.bodyBytes)) ?? [];
+    final all =
+        list.map((json) => PickerOrder.fromJson(json, catalogMeta)).toList();
+
+    // Изоляция по складу: показываем только заказы текущего даркстора
+    if (activeDarkStoreId.isNotEmpty) {
+      return all
+          .where((o) =>
+              o.darkStoreId.isEmpty || o.darkStoreId == activeDarkStoreId)
+          .toList();
+    }
+    return all;
+  }
+
+  Future<void> takeOrderToAssemble(String orderId) async {
+    final assignRes = await http.post(
+      Uri.parse('$baseUrl/orders/$orderId/assign-picker'),
+      headers: _headers,
+    );
+    if (assignRes.statusCode != 200) {
+      throw Exception('Не удалось взять заказ: ${assignRes.body}');
+    }
+    final statusRes = await http.post(
+      Uri.parse('$baseUrl/orders/$orderId/status'),
+      headers: _headers,
+      body: jsonEncode({'status': 'assembling'}),
+    );
+    if (statusRes.statusCode != 200) {
+      throw Exception('Не удалось сменить статус на сборку: ${statusRes.body}');
+    }
+  }
+
+  Future<void> markOrderReady(String orderId) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/orders/$orderId/status'),
+      headers: _headers,
+      body: jsonEncode({'status': 'ready'}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Не удалось завершить сборку: ${res.body}');
+    }
+  }
+}
