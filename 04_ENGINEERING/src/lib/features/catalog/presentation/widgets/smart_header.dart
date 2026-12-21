@@ -174,6 +174,16 @@ class SmartHeader extends StatelessWidget {
             ? state.activeAddress
             : (state is DarkStoreError ? state.activeAddress : null);
         final bool allStoresClosed = state is DarkStoreError;
+        final bool isOpen = state is DarkStoreLoaded;
+        final String closeTime =
+            state is DarkStoreLoaded ? state.darkStore.closeTime : '';
+        final String storeTitle =
+            state is DarkStoreLoaded ? state.darkStore.name : '';
+        final String badgeText = !isOpen
+            ? 'С 08:00'
+            : (closeTime.isNotEmpty
+                ? 'До $closeTime • ~15 мин'
+                : 'Открыт • ~15 мин');
 
         String addressText = 'Определение адреса...';
         if (activeAddr != null) {
@@ -236,39 +246,50 @@ class SmartHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                   onTap: () {
                     HapticFeedback.lightImpact();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const OrderTrackingPage()),
+                    context
+                        .read<DarkStoreBloc>()
+                        .add(const ResolveDarkStoreRequested());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        duration: const Duration(seconds: 2),
+                        content: Text(
+                          isOpen
+                              ? 'Даркстор «$storeTitle» открыт • доставка ~15 мин'
+                              : 'Проверяем расписание дарксторов...',
+                        ),
+                      ),
                     );
                   },
                   child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(
-                      color: allStoresClosed
-                          ? const Color(0xFFFFF4E5)
-                          : WoltColors.primaryLight,
+                      color: isOpen
+                          ? const Color(0xFFE6F7ED)
+                          : const Color(0xFFFFF4E5),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          allStoresClosed ? Icons.nightlight_round : Icons.bolt,
-                          size: 16,
-                          color: allStoresClosed
-                              ? const Color(0xFFB76E00)
-                              : WoltColors.primary,
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isOpen
+                                ? const Color(0xFF16A34A)
+                                : const Color(0xFFB76E00),
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 6),
                         Text(
-                          allStoresClosed ? 'С 08:00' : '~15 мин',
+                          badgeText,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: allStoresClosed
-                                ? const Color(0xFFB76E00)
-                                : WoltColors.primary,
+                            color: isOpen
+                                ? const Color(0xFF15803D)
+                                : const Color(0xFFB76E00),
                           ),
                         ),
                       ],

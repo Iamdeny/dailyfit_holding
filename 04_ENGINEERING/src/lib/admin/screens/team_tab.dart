@@ -217,19 +217,14 @@ class TeamTabState extends State<TeamTab> {
               onPressed: isSaving
                   ? null
                   : () async {
-                      final digits =
-                          phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                      final cleanPhone = digits.length == 10
-                          ? '7$digits'
-                          : (digits.length == 11 && digits.startsWith('8'))
-                              ? '7${digits.substring(1)}'
-                              : digits;
+                      final cleanPhone =
+                          RuPhoneField.extractDigits(phoneCtrl.text);
 
                       if (cleanPhone.length != 11 ||
                           !cleanPhone.startsWith('7')) {
                         setDialogState(() {
                           errorMessage =
-                              'Введите корректный номер телефона РФ (11 цифр, начиная с 7)';
+                              'Введите полный номер телефона РФ (11 цифр)';
                         });
                         return;
                       }
@@ -240,7 +235,7 @@ class TeamTabState extends State<TeamTab> {
                       });
                       try {
                         await widget.api.upsertStaff(
-                          phone: phoneCtrl.text.trim(),
+                          phone: cleanPhone,
                           name: nameCtrl.text.trim(),
                           role: selectedRole,
                           isActive: isActive,

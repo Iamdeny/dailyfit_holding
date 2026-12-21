@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/wolt_colors.dart';
+import '../../core/widgets/time_hm_formatter.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
 
@@ -92,6 +93,8 @@ class DarkStoresTab extends StatelessWidget {
                     Expanded(
                       child: TextField(
                         controller: openCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [TimeHmFormatter()],
                         decoration: InputDecoration(
                           labelText: 'Открытие (ЧЧ:ММ)',
                           hintText: '08:00',
@@ -104,6 +107,8 @@ class DarkStoresTab extends StatelessWidget {
                     Expanded(
                       child: TextField(
                         controller: closeCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [TimeHmFormatter()],
                         decoration: InputDecoration(
                           labelText: 'Закрытие (ЧЧ:ММ)',
                           hintText: '23:00',
@@ -136,17 +141,30 @@ class DarkStoresTab extends StatelessWidget {
               onPressed: isSaving
                   ? null
                   : () async {
+                      final openNorm = TimeHmFormatter.normalizeAndValidate(
+                        openCtrl.text.trim().isEmpty ? '08:00' : openCtrl.text,
+                      );
+                      final closeNorm = TimeHmFormatter.normalizeAndValidate(
+                        closeCtrl.text.trim().isEmpty
+                            ? '23:00'
+                            : closeCtrl.text,
+                      );
+                      if (openNorm == null || closeNorm == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Укажите корректное время в формате ЧЧ:ММ (00:00 – 23:59)',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+
                       setDialogState(() => isSaving = true);
                       try {
                         final lat = double.parse(latCtrl.text.trim());
                         final lon = double.parse(lonCtrl.text.trim());
                         final radius = int.parse(radiusCtrl.text.trim());
-                        final openT = openCtrl.text.trim().isEmpty
-                            ? '08:00'
-                            : openCtrl.text.trim();
-                        final closeT = closeCtrl.text.trim().isEmpty
-                            ? '23:00'
-                            : closeCtrl.text.trim();
                         if (existing == null) {
                           await api.createDarkStore(
                             name: nameCtrl.text.trim(),
@@ -155,8 +173,8 @@ class DarkStoresTab extends StatelessWidget {
                             longitude: lon,
                             radiusM: radius,
                             isActive: isActive,
-                            openTime: openT,
-                            closeTime: closeT,
+                            openTime: openNorm,
+                            closeTime: closeNorm,
                           );
                         } else {
                           await api.updateDarkStore(DarkStoreModel(
@@ -167,8 +185,8 @@ class DarkStoresTab extends StatelessWidget {
                             longitude: lon,
                             deliveryRadiusM: radius,
                             isActive: isActive,
-                            openTime: openT,
-                            closeTime: closeT,
+                            openTime: openNorm,
+                            closeTime: closeNorm,
                           ));
                         }
                         if (ctx.mounted) Navigator.pop(ctx);

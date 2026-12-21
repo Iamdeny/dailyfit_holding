@@ -21,6 +21,8 @@ import '../widgets/food_details_sheet.dart';
 import '../widgets/smart_header.dart';
 import '../widgets/sticky_cart_bar.dart';
 import '../widgets/stories_bar.dart';
+import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
+import '../../../dark_store/presentation/bloc/dark_store_event.dart';
 
 class CatalogPage extends StatefulWidget {
   const CatalogPage({super.key});
@@ -189,6 +191,9 @@ class _CatalogPageState extends State<CatalogPage> {
               return RefreshIndicator(
                 onRefresh: () async {
                   context.read<CatalogBloc>().add(LoadCatalogRequested());
+                  context
+                      .read<DarkStoreBloc>()
+                      .add(const ResolveDarkStoreRequested());
                 },
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),

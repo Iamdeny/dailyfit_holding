@@ -4,8 +4,10 @@ class DarkStore {
   final String address;
   final double latitude;
   final double longitude;
-  final double distanceMeters;
-  final int deliveryRadiusM;
+  final double deliveryRadiusKm;
+  final bool isActive;
+  final String openTime;
+  final String closeTime;
 
   const DarkStore({
     required this.id,
@@ -13,21 +15,23 @@ class DarkStore {
     required this.address,
     required this.latitude,
     required this.longitude,
-    required this.distanceMeters,
-    required this.deliveryRadiusM,
+    required this.deliveryRadiusKm,
+    required this.isActive,
+    this.openTime = '',
+    this.closeTime = '',
   });
 
-  factory DarkStore.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory DarkStore.fromJson(Map<String, dynamic> json) {
     return DarkStore(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      address: json['address'] as String,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
-      distanceMeters: (json['distance_meters'] as num).toDouble(),
-      deliveryRadiusM: (json['delivery_radius_m'] as num).toInt(),
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      address: json['address']?.toString() ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
+      deliveryRadiusKm: (json['delivery_radius_km'] as num?)?.toDouble() ?? 5.0,
+      isActive: json['is_active'] as bool? ?? true,
+      openTime: json['open_time']?.toString() ?? '',
+      closeTime: json['close_time']?.toString() ?? '',
     );
   }
 }
