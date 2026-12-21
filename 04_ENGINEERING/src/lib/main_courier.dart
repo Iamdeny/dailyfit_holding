@@ -1,239 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
-import 'courier/screens/courier_profile_screen.dart';
+
+import 'core/theme/wolt_colors.dart';
+import 'courier/models/courier_models.dart';
 import 'courier/screens/courier_auth_screen.dart';
+import 'courier/screens/courier_profile_screen.dart';
+import 'courier/widgets/courier_order_card.dart';
 
 void main() {
   runApp(const DailyFoodCourierApp());
-}
-
-class WoltColors {
-  static const Color primary = Color(0xFF009DE0);
-  static const Color primaryLight = Color(0xFFE5F6FD);
-  static const Color background = Color(0xFFF6F7F8);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color border = Color(0xFFE4E7EB);
-  static const Color textMain = Color(0xFF202125);
-  static const Color textSecondary = Color(0xFF6E7179);
-  static const Color statusReadyBg = Color(0xFFE6F7ED);
-  static const Color statusReadyText = Color(0xFF0F8A4B);
-  static const Color statusRouteBg = Color(0xFFFFF4E5);
-  static const Color statusRouteText = Color(0xFFB76E00);
-}
-
-class CourierApi {
-  static const String baseUrl = 'http://localhost:8080/api/v1';
-  String? token;
-  String courierName = '';
-  String courierPhone = '';
-  Map<String, String> productNamesCache = {};
-
-  Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
-
-  Future<void> login(String phone) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/auth/dev/login'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'phone': phone}),
-    );
-    if (res.statusCode != 200) {
-      throw Exception('Ошибка входа (${res.statusCode}): ${res.body}');
-    }
-    final data = jsonDecode(utf8.decode(res.bodyBytes));
-    final role = data['user']?['role']?.toString() ?? '';
-    if (role != 'courier') {
-      throw Exception('У пользователя роль "$role", требуется "courier"');
-    }
-    token = data['access_token'];
-    courierName = data['user']?['name']?.toString() ?? 'Курьер';
-    courierPhone = phone;
-
-    await _loadCatalogNames();
-  }
-
-  // Регистрация нового курьера
-
-  Future<void> registerCandidate(String phone, String name) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/auth/dev/register'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'phone': phone,
-        'name': name,
-        'desired_role': 'courier',
-      }),
-    );
-    if (res.statusCode != 201 && res.statusCode != 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes));
-      throw Exception(
-          data['error'] ?? 'Ошибка регистрации (${res.statusCode})');
-    }
-  }
-
-  Future<void> _loadCatalogNames() async {
-    try {
-      final res = await http.get(
-        Uri.parse('$baseUrl/catalog?lat=62.5477&lon=113.9809'),
-      );
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-        final List list = decoded is List
-            ? decoded
-            : (decoded['products'] ?? decoded['items'] ?? []);
-        for (final p in list) {
-          if (p['id'] != null && p['name'] != null) {
-            productNamesCache[p['id'].toString()] = p['name'].toString();
-          }
-        }
-      }
-    } catch (_) {}
-  }
-
-  Future<List<CourierOrder>> fetchOrders() async {
-    if (productNamesCache.isEmpty) {
-      await _loadCatalogNames();
-    }
-    final res = await http.get(
-      Uri.parse('$baseUrl/orders?limit=50&offset=0'),
-      headers: _headers,
-    );
-    if (res.statusCode != 200) {
-      throw Exception(
-          'Ошибка загрузки заказов (${res.statusCode}): ${res.body}');
-    }
-    final List list = jsonDecode(utf8.decode(res.bodyBytes)) ?? [];
-    return list
-        .map((e) => CourierOrder.fromJson(e, productNamesCache))
-        .toList();
-  }
-
-  Future<void> assignOrder(String orderId) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/orders/$orderId/assign-courier'),
-      headers: _headers,
-    );
-    if (res.statusCode != 200) {
-      final body = jsonDecode(utf8.decode(res.bodyBytes));
-      throw Exception(body['error'] ?? 'Не удалось взять заказ');
-    }
-  }
-
-  Future<void> setOrderStatus(String orderId, String status) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/orders/$orderId/status'),
-      headers: _headers,
-      body: jsonEncode({'status': status}),
-    );
-    if (res.statusCode != 200) {
-      final body = jsonDecode(utf8.decode(res.bodyBytes));
-      throw Exception(body['error'] ?? 'Не удалось сменить статус');
-    }
-  }
-
-  Future<Map<String, dynamic>> fetchOrderDetails(String orderId) async {
-    final res = await http.get(
-      Uri.parse('$baseUrl/orders/$orderId/details'),
-      headers: _headers,
-    );
-    if (res.statusCode != 200) {
-      throw Exception(
-          'Не удалось загрузить историю заказа (${res.statusCode})');
-    }
-    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-  }
-}
-
-class CourierOrderItem {
-  final String productId;
-  final String name;
-  final int quantity;
-
-  CourierOrderItem({
-    required this.productId,
-    required this.name,
-    required this.quantity,
-  });
-}
-
-class CourierOrder {
-  final String id;
-  final String shortNumber;
-  final String? courierId;
-  final String status;
-  final String address;
-  final String customerPhone;
-  final String customerName;
-  final double latitude;
-  final double longitude;
-  final double totalAmount;
-  final DateTime? createdAt;
-  final List<CourierOrderItem> items;
-  final String deliveryComment;
-
-  CourierOrder({
-    required this.id,
-    required this.shortNumber,
-    this.courierId,
-    required this.status,
-    required this.address,
-    this.customerPhone = '',
-    this.customerName = '',
-    required this.latitude,
-    required this.longitude,
-    required this.totalAmount,
-    this.createdAt,
-    required this.items,
-    this.deliveryComment = '',
-  });
-
-  bool get isUnassignedReady =>
-      status == 'ready' && (courierId == null || courierId!.isEmpty);
-
-  factory CourierOrder.fromJson(
-      Map<String, dynamic> json, Map<String, String> namesCache) {
-    final rawId = json['id']?.toString() ?? '';
-    final shortId =
-        rawId.length >= 6 ? 'DF-${rawId.substring(0, 6).toUpperCase()}' : rawId;
-    final rawItems = (json['items'] as List?) ?? [];
-
-    return CourierOrder(
-      id: rawId,
-      shortNumber: shortId,
-      courierId: json['courier_id']?.toString(),
-      status: json['status']?.toString() ?? 'ready',
-      address: (json['delivery_address']?.toString().isNotEmpty ?? false)
-          ? json['delivery_address'].toString()
-          : 'Адрес не указан',
-      deliveryComment: json['delivery_comment']?.toString() ?? '',
-      customerPhone: json['customer_phone']?.toString() ?? '',
-      customerName: json['customer_name']?.toString() ?? '',
-      latitude: (json['latitude'] as num?)?.toDouble() ?? 62.5477,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? 113.9809,
-      totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'].toString())?.toLocal()
-          : null,
-      items: rawItems.map((i) {
-        final pid = i['product_id']?.toString() ?? '';
-        final backendName = i['product_name']?.toString() ?? '';
-        final title = backendName.isNotEmpty
-            ? backendName
-            : (namesCache[pid] ??
-                (pid.length >= 6 ? 'Товар #${pid.substring(0, 6)}' : 'Товар'));
-        return CourierOrderItem(
-          productId: pid,
-          name: title,
-          quantity: (i['quantity'] as num?)?.toInt() ?? 1,
-        );
-      }).toList(),
-    );
-  }
 }
 
 class DailyFoodCourierApp extends StatelessWidget {
@@ -273,38 +49,38 @@ class CourierDashboardScreen extends StatefulWidget {
   const CourierDashboardScreen({super.key, required this.api});
 
   @override
-  State<CourierDashboardScreen> createState() => CourierDashboardScreenState();
+  State<CourierDashboardScreen> createState() => _CourierDashboardScreenState();
 }
 
-class CourierDashboardScreenState extends State<CourierDashboardScreen> {
-  String selectedTab = 'available'; // available (isUnassignedReady), active
-  List<CourierOrder> allOrders = [];
-  Set<String> knownOrderIds = {};
-  bool isLoading = true;
-  int navIndex = 0; // 0 - Доставки, 1 - Профиль
-  bool isActionLoading = false;
-  Timer? pollTimer;
+class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
+  String _selectedTab = 'available'; // available, active
+  List<CourierOrder> _allOrders = [];
+  Set<String> _knownOrderIds = {};
+  bool _isLoading = true;
+  int _navIndex = 0; // 0 - Доставки, 1 - Профиль
+  bool _isActionLoading = false;
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    loadOrders();
-    pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (mounted && !isActionLoading) {
-        loadOrders(silent: true);
+    _loadOrders();
+    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && !_isActionLoading) {
+        _loadOrders(silent: true);
       }
     });
   }
 
   @override
   void dispose() {
-    pollTimer?.cancel();
+    _pollTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> loadOrders({bool silent = false}) async {
+  Future<void> _loadOrders({bool silent = false}) async {
     if (!silent) {
-      setState(() => isLoading = true);
+      setState(() => _isLoading = true);
     }
     try {
       final list = await widget.api.fetchOrders();
@@ -314,23 +90,24 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
           .map((o) => o.id)
           .toSet();
 
-      final hasNewIncoming = knownOrderIds.isNotEmpty &&
-          incomingIds.any((id) => !knownOrderIds.contains(id));
-      knownOrderIds = incomingIds;
+      final hasNewIncoming = _knownOrderIds.isNotEmpty &&
+          incomingIds.any((id) => !_knownOrderIds.contains(id));
+      _knownOrderIds = incomingIds;
 
       if (!mounted) return;
       setState(() {
-        allOrders = list;
-        isLoading = false;
+        _allOrders = list;
+        _isLoading = false;
         if (!silent &&
-            selectedTab == 'available' &&
+            _selectedTab == 'available' &&
             !list.any((o) => o.isUnassignedReady) &&
             list.any((o) => o.status != 'delivered' && !o.isUnassignedReady)) {
-          selectedTab = 'active';
+          _selectedTab = 'active';
         }
       });
 
       if (hasNewIncoming) {
+        HapticFeedback.heavyImpact();
         const MethodChannel('dailyfood/alerts').invokeMethod('newOrderAlert');
         if (mounted) {
           ScaffoldMessenger.of(context).clearSnackBars();
@@ -352,27 +129,17 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 label: 'Открыть',
                 textColor: Colors.white,
                 onPressed: () => setState(() {
-                  navIndex = 0;
-                  selectedTab = 'available';
+                  _navIndex = 0;
+                  _selectedTab = 'available';
                 }),
               ),
             ),
           );
         }
       }
-
-      if (!mounted) return;
-      setState(() {
-        allOrders = list;
-        if (!silent &&
-            list.any((o) => o.status != 'delivered' && !o.isUnassignedReady)) {
-          selectedTab = 'active';
-        }
-        isLoading = false;
-      });
     } catch (e) {
       if (!mounted) return;
-      setState(() => isLoading = false);
+      setState(() => _isLoading = false);
       if (!silent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
@@ -380,24 +147,24 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     }
   }
 
-  List<CourierOrder> get visibleOrders {
-    if (selectedTab == 'available') {
-      return allOrders.where((o) => o.isUnassignedReady).toList();
+  List<CourierOrder> get _visibleOrders {
+    if (_selectedTab == 'available') {
+      return _allOrders.where((o) => o.isUnassignedReady).toList();
     }
-    return allOrders
+    return _allOrders
         .where((o) => o.status != 'delivered' && !o.isUnassignedReady)
         .toList();
   }
 
-  Future<void> handleNextStep(CourierOrder order) async {
-    setState(() => isActionLoading = true);
+  Future<void> _handleNextStep(CourierOrder order) async {
+    setState(() => _isActionLoading = true);
     try {
       if (order.status == 'ready') {
         if (order.courierId == null || order.courierId!.isEmpty) {
           await widget.api.assignOrder(order.id);
         }
         await widget.api.setOrderStatus(order.id, 'courier_assigned');
-        selectedTab = 'active';
+        _selectedTab = 'active';
       } else if (order.status == 'courier_assigned') {
         await widget.api.setOrderStatus(order.id, 'delivering');
       } else if (order.status == 'delivering') {
@@ -411,7 +178,7 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
           );
         }
       }
-      await loadOrders();
+      await _loadOrders();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -419,11 +186,11 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => isActionLoading = false);
+      if (mounted) setState(() => _isActionLoading = false);
     }
   }
 
-  void copyAddress(String address) {
+  void _copyAddress(String address) {
     Clipboard.setData(ClipboardData(text: address));
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -434,10 +201,7 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     );
   }
 
-  //--------------------------------------------------------
-  // Звонок пользователю
-
-  Future<void> callCustomer(String phone) async {
+  Future<void> _callCustomer(String phone) async {
     final clean = phone.replaceAll(RegExp(r'\D'), '');
     if (clean.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -449,9 +213,7 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
         .invokeMethod('openDialer', {'phone': clean});
   }
 
-  // Вызов навигатора
-
-  Future<void> openNavigator(CourierOrder order) async {
+  Future<void> _openNavigator(CourierOrder order) async {
     await const MethodChannel('dailyfood/alerts').invokeMethod('openMaps', {
       'lat': order.latitude,
       'lon': order.longitude,
@@ -459,19 +221,17 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     });
   }
 
-  //--------------------------------------------------------
-
   @override
   Widget build(BuildContext context) {
-    final availableCount = allOrders.where((o) => o.isUnassignedReady).length;
-    final activeCount = allOrders
+    final availableCount = _allOrders.where((o) => o.isUnassignedReady).length;
+    final activeCount = _allOrders
         .where((o) => o.status != 'delivered' && !o.isUnassignedReady)
         .length;
     final deliveredOrders =
-        allOrders.where((o) => o.status == 'delivered').toList();
+        _allOrders.where((o) => o.status == 'delivered').toList();
     final deliveredSum =
         deliveredOrders.fold<double>(0.0, (sum, o) => sum + o.totalAmount);
-    final orders = visibleOrders;
+    final orders = _visibleOrders;
 
     final Widget deliveriesBody = Scaffold(
       appBar: AppBar(
@@ -489,9 +249,10 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
               child: const Text(
                 'DailyFood',
                 style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16),
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -500,9 +261,10 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 'Курьер: ${widget.api.courierName}',
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                    color: WoltColors.textMain,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600),
+                  color: WoltColors.textMain,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -511,7 +273,7 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
           IconButton(
             icon: const Icon(Icons.refresh, color: WoltColors.primary),
             tooltip: 'Обновить',
-            onPressed: () => loadOrders(),
+            onPressed: () => _loadOrders(),
           ),
           const SizedBox(width: 8),
         ],
@@ -524,49 +286,62 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
-                buildTabChip('На полке ($availableCount)', 'available'),
+                _buildTabChip('На полке ($availableCount)', 'available'),
                 const SizedBox(width: 10),
-                buildTabChip('Мои в доставке ($activeCount)', 'active'),
+                _buildTabChip('Мои в доставке ($activeCount)', 'active'),
               ],
             ),
           ),
         ),
       ),
-      body: isLoading
+      body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : orders.isEmpty
               ? RefreshIndicator(
-                  onRefresh: () => loadOrders(),
+                  onRefresh: () => _loadOrders(),
                   child: ListView(
                     children: [
                       SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.32),
+                        height: MediaQuery.of(context).size.height * 0.32,
+                      ),
                       Center(
                         child: Text(
-                          selectedTab == 'available'
+                          _selectedTab == 'available'
                               ? 'Готовых заказов на складе пока нет'
                               : 'У вас нет активных доставок',
                           style: const TextStyle(
-                              color: WoltColors.textSecondary, fontSize: 16),
+                            color: WoltColors.textSecondary,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 )
               : RefreshIndicator(
-                  onRefresh: () => loadOrders(),
+                  onRefresh: () => _loadOrders(),
                   child: ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: orders.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) =>
-                        buildOrderCard(orders[index]),
+                    itemBuilder: (context, index) {
+                      final order = orders[index];
+                      return CourierOrderCard(
+                        order: order,
+                        isActionLoading: _isActionLoading,
+                        onCopyAddress: () => _copyAddress(order.address),
+                        onCallCustomer: () =>
+                            _callCustomer(order.customerPhone),
+                        onOpenNavigator: () => _openNavigator(order),
+                        onNextStep: () => _handleNextStep(order),
+                      );
+                    },
                   ),
                 ),
     );
 
     return Scaffold(
-      body: navIndex == 0
+      body: _navIndex == 0
           ? deliveriesBody
           : CourierProfileScreen(
               courierName: widget.api.courierName,
@@ -589,7 +364,7 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 };
               }).toList(),
               onLogout: () {
-                pollTimer?.cancel();
+                _pollTimer?.cancel();
                 Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(builder: (_) => const CourierLoginScreen()),
@@ -597,10 +372,10 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
               },
             ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: navIndex,
+        selectedIndex: _navIndex,
         backgroundColor: WoltColors.surface,
         indicatorColor: WoltColors.primaryLight,
-        onDestinationSelected: (idx) => setState(() => navIndex = idx),
+        onDestinationSelected: (idx) => setState(() => _navIndex = idx),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.delivery_dining_outlined),
@@ -618,261 +393,11 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
     );
   }
 
-  Widget buildOrderCard(CourierOrder order) {
-    final isReady = order.status == 'ready';
-    final isAssigned = order.status == 'courier_assigned';
-    final mins = order.createdAt != null
-        ? DateTime.now().difference(order.createdAt!).inMinutes
-        : null;
-
-    final statusLabel = isReady
-        ? 'Заберите пакет у сборщика'
-        : isAssigned
-            ? 'Пакет назначен на вас'
-            : 'В пути к клиенту';
-
-    final actionLabel = isReady
-        ? 'Взять заказ'
-        : isAssigned
-            ? 'Забрал пакет, выезжаю'
-            : 'Заказ вручен клиенту';
-
-    final actionColor = isReady
-        ? WoltColors.primary
-        : isAssigned
-            ? const Color(0xFFB76E00)
-            : WoltColors.statusReadyText;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: WoltColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: WoltColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                order.shortNumber,
-                style:
-                    const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isReady
-                      ? WoltColors.statusReadyBg
-                      : WoltColors.statusRouteBg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isReady
-                        ? WoltColors.statusReadyText
-                        : WoltColors.statusRouteText,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              if (mins != null)
-                Text(
-                  '$mins мин',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: mins >= 15 ? Colors.red : WoltColors.textSecondary,
-                  ),
-                ),
-            ],
-          ),
-          if (order.createdAt != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Оформлен: ${order.createdAt!.day.toString().padLeft(2, '0')}.${order.createdAt!.month.toString().padLeft(2, '0')}.${order.createdAt!.year} в ${order.createdAt!.hour.toString().padLeft(2, '0')}:${order.createdAt!.minute.toString().padLeft(2, '0')}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: WoltColors.textSecondary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 14),
-          InkWell(
-            onTap: () => copyAddress(order.address),
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: WoltColors.background,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.location_on_outlined,
-                      color: WoltColors.primary, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          order.address,
-                          style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Нажмите, чтобы скопировать адрес',
-                          style: TextStyle(
-                              fontSize: 12, color: WoltColors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.copy,
-                      size: 18, color: WoltColors.textSecondary),
-                ],
-              ),
-            ),
-          ),
-          if (order.deliveryComment.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: WoltColors.statusRouteBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: WoltColors.statusRouteText.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.info_outline,
-                      size: 18, color: WoltColors.statusRouteText),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      order.deliveryComment,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: WoltColors.textMain,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    side: const BorderSide(color: WoltColors.primary),
-                    foregroundColor: WoltColors.primary,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () => callCustomer(order.customerPhone),
-                  icon: const Icon(Icons.phone_outlined, size: 18),
-                  label: Text(
-                    order.customerName.isNotEmpty
-                        ? 'Позвонить (${order.customerName})'
-                        : 'Позвонить клиенту',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    side: const BorderSide(color: WoltColors.primary),
-                    foregroundColor: WoltColors.primary,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () => openNavigator(order),
-                  icon: const Icon(Icons.navigation_outlined, size: 18),
-                  label: const Text('Навигатор'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Состав пакета (${order.items.fold(0, (s, i) => s + i.quantity)} поз. • ${order.totalAmount.toStringAsFixed(0)} ₽):',
-            style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: WoltColors.textSecondary),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: order.items.map((item) {
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: WoltColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${item.name} × ${item.quantity}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: WoltColors.primary,
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: actionColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: isActionLoading ? null : () => handleNextStep(order),
-              child: Text(
-                isActionLoading ? 'Обработка...' : actionLabel,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildTabChip(String label, String tab) {
-    final selected = selectedTab == tab;
+  Widget _buildTabChip(String label, String tab) {
+    final selected = _selectedTab == tab;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => selectedTab = tab),
+        onTap: () => setState(() => _selectedTab = tab),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
@@ -892,4 +417,4 @@ class CourierDashboardScreenState extends State<CourierDashboardScreen> {
       ),
     );
   }
-} // <--- класс CourierDashboardScreenState закрывается здесь!
+}
