@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../../core/widgets/time_hm_formatter.dart';
 import '../models/admin_models.dart';
@@ -26,6 +27,8 @@ class DarkStoresTab extends StatelessWidget {
         text: (existing?.longitude ?? 113.9809).toString());
     final radiusCtrl = TextEditingController(
         text: (existing?.deliveryRadiusM ?? 5000).toString());
+    final thresholdCtrl = TextEditingController(
+        text: (existing?.freeDeliveryThreshold ?? 1000).toStringAsFixed(0));
     final openCtrl = TextEditingController(text: existing?.openTime ?? '08:00');
     final closeCtrl =
         TextEditingController(text: existing?.closeTime ?? '23:00');
@@ -81,12 +84,40 @@ class DarkStoresTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                    controller: radiusCtrl,
-                    decoration: InputDecoration(
-                        labelText: 'Радиус доставки (м)',
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)))),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: radiusCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                        decoration: InputDecoration(
+                          labelText: 'Радиус доставки (м)',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: thresholdCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                        decoration: InputDecoration(
+                          labelText: 'Бесплатно от (₽)',
+                          hintText: '1000',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -165,6 +196,10 @@ class DarkStoresTab extends StatelessWidget {
                         final lat = double.parse(latCtrl.text.trim());
                         final lon = double.parse(lonCtrl.text.trim());
                         final radius = int.parse(radiusCtrl.text.trim());
+                        final threshold =
+                            double.tryParse(thresholdCtrl.text.trim()) ??
+                                1000.0;
+
                         if (existing == null) {
                           await api.createDarkStore(
                             name: nameCtrl.text.trim(),
@@ -175,6 +210,7 @@ class DarkStoresTab extends StatelessWidget {
                             isActive: isActive,
                             openTime: openNorm,
                             closeTime: closeNorm,
+                            freeDeliveryThreshold: threshold,
                           );
                         } else {
                           await api.updateDarkStore(DarkStoreModel(
@@ -187,6 +223,7 @@ class DarkStoresTab extends StatelessWidget {
                             isActive: isActive,
                             openTime: openNorm,
                             closeTime: closeNorm,
+                            freeDeliveryThreshold: threshold,
                           ));
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -248,7 +285,7 @@ class DarkStoresTab extends StatelessWidget {
                               fontSize: 17, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
                       Text(
-                          '${store.address} • Радиус: ${store.deliveryRadiusM} м • Режим: ${store.openTime}–${store.closeTime}',
+                          '${store.address} • Радиус: ${store.deliveryRadiusM} м • Режим: ${store.openTime}–${store.closeTime} • Бесплатно от ${store.freeDeliveryThreshold.toInt()} ₽',
                           style:
                               const TextStyle(color: WoltColors.textSecondary)),
                     ],
@@ -268,6 +305,7 @@ class DarkStoresTab extends StatelessWidget {
                       isActive: v,
                       openTime: store.openTime,
                       closeTime: store.closeTime,
+                      freeDeliveryThreshold: store.freeDeliveryThreshold,
                     ));
                     await onChanged();
                   },

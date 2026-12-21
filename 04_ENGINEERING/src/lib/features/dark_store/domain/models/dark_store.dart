@@ -8,6 +8,7 @@ class DarkStore {
   final bool isActive;
   final String openTime;
   final String closeTime;
+  final double freeDeliveryThreshold;
 
   const DarkStore({
     required this.id,
@@ -19,6 +20,7 @@ class DarkStore {
     required this.isActive,
     this.openTime = '',
     this.closeTime = '',
+    this.freeDeliveryThreshold = 1000.0,
   });
 
   factory DarkStore.fromJson(Map<String, dynamic> json) {
@@ -32,6 +34,8 @@ class DarkStore {
       isActive: json['is_active'] as bool? ?? true,
       openTime: json['open_time']?.toString() ?? '',
       closeTime: json['close_time']?.toString() ?? '',
+      freeDeliveryThreshold:
+          (json['free_delivery_threshold'] as num?)?.toDouble() ?? 1000.0,
     );
   }
 }

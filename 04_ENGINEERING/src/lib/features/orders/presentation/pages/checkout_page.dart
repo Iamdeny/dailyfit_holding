@@ -17,7 +17,8 @@ import 'order_tracking_page.dart';
 import 'package:flutter/services.dart';
 
 class CheckoutPage extends StatefulWidget {
-  const CheckoutPage({super.key});
+  final String initialPickerNote;
+  const CheckoutPage({super.key, this.initialPickerNote = ''});
 
   @override
   State<CheckoutPage> createState() => _CheckoutPageState();

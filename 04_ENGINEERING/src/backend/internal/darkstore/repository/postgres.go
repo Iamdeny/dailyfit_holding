@@ -16,6 +16,10 @@ type PostgresRepository struct {
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
+	_, _ = db.Exec(context.Background(), `
+		ALTER TABLE dark_stores
+		ADD COLUMN IF NOT EXISTS free_delivery_threshold NUMERIC(10,2) NOT NULL DEFAULT 1000;
+	`)
 	return &PostgresRepository{db: db}
 }
 
@@ -34,10 +38,11 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 			ds.delivery_radius_m,
 			ds.is_active,
 			ds.open_time,
-			ds.close_time
+			ds.close_time,
+			ds.free_delivery_threshold
 		FROM dark_stores ds
 		CROSS JOIN user_point up
-				WHERE ds.is_active = TRUE
+		WHERE ds.is_active = TRUE
 			AND ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
 			AND (
 				CASE
@@ -65,6 +70,7 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 		&store.IsActive,
 		&store.OpenTime,
 		&store.CloseTime,
+		&store.FreeDeliveryThreshold,
 	)
 	if err == pgx.ErrNoRows {
 		return nil, nil
@@ -86,7 +92,8 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			delivery_radius_m,
 			is_active,
 			open_time,
-			close_time
+			close_time,
+			free_delivery_threshold
 		FROM dark_stores
 		ORDER BY created_at DESC;
 	`
@@ -110,6 +117,7 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			&s.IsActive,
 			&s.OpenTime,
 			&s.CloseTime,
+			&s.FreeDeliveryThreshold,
 		); err != nil {
 			return nil, err
 		}
@@ -132,10 +140,14 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 	if closeTime == "" {
 		closeTime = "23:00"
 	}
+	threshold := req.FreeDeliveryThreshold
+	if threshold <= 0 {
+		threshold = 1000
+	}
 
 	const query = `
-		INSERT INTO dark_stores (name, address, location, delivery_radius_m, is_active, open_time, close_time)
-		VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5, $6, $7, $8)
+		INSERT INTO dark_stores (name, address, location, delivery_radius_m, is_active, open_time, close_time, free_delivery_threshold)
+		VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5, $6, $7, $8, $9)
 		RETURNING
 			id,
 			name,
@@ -145,7 +157,8 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 			delivery_radius_m,
 			is_active,
 			open_time,
-			close_time;
+			close_time,
+			free_delivery_threshold;
 	`
 
 	var s domain.DarkStore
@@ -160,6 +173,7 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 		isActive,
 		openTime,
 		closeTime,
+		threshold,
 	).Scan(
 		&s.ID,
 		&s.Name,
@@ -170,6 +184,7 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 		&s.IsActive,
 		&s.OpenTime,
 		&s.CloseTime,
+		&s.FreeDeliveryThreshold,
 	)
 	if err != nil {
 		return nil, err
@@ -178,6 +193,11 @@ func (r *PostgresRepository) Create(ctx context.Context, req domain.CreateDarkSt
 }
 
 func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error) {
+	threshold := req.FreeDeliveryThreshold
+	if threshold <= 0 {
+		threshold = 1000
+	}
+
 	const query = `
 		UPDATE dark_stores
 		SET
@@ -188,6 +208,7 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 			is_active = $7,
 			open_time = COALESCE(NULLIF($8, ''), open_time),
 			close_time = COALESCE(NULLIF($9, ''), close_time),
+			free_delivery_threshold = $10,
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING
@@ -199,7 +220,8 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 			delivery_radius_m,
 			is_active,
 			open_time,
-			close_time;
+			close_time,
+			free_delivery_threshold;
 	`
 
 	var s domain.DarkStore
@@ -215,6 +237,7 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 		req.IsActive,
 		req.OpenTime,
 		req.CloseTime,
+		threshold,
 	).Scan(
 		&s.ID,
 		&s.Name,
@@ -225,6 +248,7 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 		&s.IsActive,
 		&s.OpenTime,
 		&s.CloseTime,
+		&s.FreeDeliveryThreshold,
 	)
 	if err == pgx.ErrNoRows {
 		return nil, ErrDarkStoreNotFound

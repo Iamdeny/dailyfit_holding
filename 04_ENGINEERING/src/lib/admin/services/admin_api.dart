@@ -49,6 +49,7 @@ class AdminApi {
     required bool isActive,
     String openTime = '08:00',
     String closeTime = '23:00',
+    double freeDeliveryThreshold = 1000.0,
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/admin/dark-stores'),
@@ -62,6 +63,7 @@ class AdminApi {
         'is_active': isActive,
         'open_time': openTime,
         'close_time': closeTime,
+        'free_delivery_threshold': freeDeliveryThreshold,
       }),
     );
     if (res.statusCode != 201 && res.statusCode != 200) {
@@ -82,6 +84,7 @@ class AdminApi {
         'is_active': store.isActive,
         'open_time': store.openTime,
         'close_time': store.closeTime,
+        'free_delivery_threshold': store.freeDeliveryThreshold,
       }),
     );
     if (res.statusCode != 200) {
