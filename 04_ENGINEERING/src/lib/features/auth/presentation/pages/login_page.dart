@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/utils/phone_formatter.dart';
+import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/widgets/ru_phone_field.dart';
 import '../../../catalog/presentation/pages/catalog_page.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
@@ -15,51 +16,55 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   bool _isPhoneValid = false;
 
   @override
+  void initState() {
+    super.initState();
+    _phoneController.addListener(_onPhoneChanged);
+  }
+
+  @override
   void dispose() {
+    _phoneController.removeListener(_onPhoneChanged);
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
 
-  void _onPhoneChanged(String value) {
-    final valid = PhoneUtils.normalize(value).length == 11;
-    if (valid != _isPhoneValid) {
+  void _onPhoneChanged() {
+    final valid =
+        RuPhoneField.extractDigits(_phoneController.text).length == 11;
+    if (valid != _isPhoneValid && mounted) {
       setState(() {
         _isPhoneValid = valid;
       });
     }
   }
 
-  String? _validatePhone(String? value) {
-    final normalized = PhoneUtils.normalize(value ?? '');
-    if (normalized.isEmpty || normalized == '7') {
-      return 'Введите номер телефона';
-    }
-    if (normalized.length < 11) {
-      return 'Введите номер полностью: +7 (914) 000-00-00';
-    }
-    return null;
-  }
-
   void _submit({required bool isRegister}) {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final phone = _phoneController.text.trim();
+    final digits = RuPhoneField.extractDigits(_phoneController.text);
+    if (digits.length != 11) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Введите номер полностью: +7 (914) 000-00-00'),
+        ),
+      );
+      return;
+    }
+
     if (isRegister) {
       context.read<AuthBloc>().add(
             AuthSignUpRequested(
-              email: phone,
+              email: digits,
               password: _nameController.text.trim(),
             ),
           );
     } else {
       context.read<AuthBloc>().add(
-            AuthSignInRequested(email: phone, password: ''),
+            AuthSignInRequested(email: digits, password: ''),
           );
     }
   }
@@ -67,14 +72,14 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('DailyFood Auth')),
+      backgroundColor: WoltColors.background,
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is AuthFailure) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(state.message.replaceFirst('Exception: ', '')),
-                backgroundColor: Colors.red.shade700,
+                backgroundColor: WoltColors.statusOffText,
               ),
             );
           }
@@ -88,89 +93,119 @@ class _LoginPageState extends State<LoginPage> {
             return const CatalogPage();
           }
 
-          return Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'DailyFood',
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Введите номер телефона для входа или регистрации',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 32),
-                      TextFormField(
-                        controller: _nameController,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Ваше имя (для регистрации)',
-                          hintText: 'Например, Денис',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        inputFormatters: [
-                          RuPhoneInputFormatter(),
-                        ],
-                        onTap: () {
-                          if (_phoneController.text.isEmpty) {
-                            _phoneController.text = '+7 (';
-                            _phoneController.selection =
-                                TextSelection.collapsed(
-                              offset: _phoneController.text.length,
-                            );
-                          }
-                        },
-                        onChanged: _onPhoneChanged,
-                        validator: _validatePhone,
-                        decoration: const InputDecoration(
-                          labelText: 'Номер телефона',
-                          hintText: '+7 (914) 000-00-00',
-                          prefixIcon: Icon(Icons.phone_android),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _isPhoneValid
-                                  ? () => _submit(isRegister: false)
-                                  : null,
-                              child: const Text('Войти'),
+          return SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24.0),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: WoltColors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: WoltColors.border),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: WoltColors.primary,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              'DailyFood',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _isPhoneValid
-                                  ? () => _submit(isRegister: true)
-                                  : null,
-                              child: const Text('Регистрация'),
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Быстрая доставка продуктов в г. Мирный',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: WoltColors.textSecondary,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        TextField(
+                          controller: _nameController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: InputDecoration(
+                            labelText: 'Ваше имя (для регистрации)',
+                            hintText: 'Например, Денис',
+                            prefixIcon: const Icon(Icons.person_outline),
+                            filled: true,
+                            fillColor: WoltColors.background,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        const SizedBox(height: 14),
+                        RuPhoneField(
+                          controller: _phoneController,
+                          filled: true,
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          height: 50,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: WoltColors.primary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _isPhoneValid
+                                ? () => _submit(isRegister: false)
+                                : null,
+                            child: const Text(
+                              'Войти',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 48,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: WoltColors.primary,
+                              side: const BorderSide(color: WoltColors.primary),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _isPhoneValid
+                                ? () => _submit(isRegister: true)
+                                : null,
+                            child: const Text(
+                              'Зарегистрироваться',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

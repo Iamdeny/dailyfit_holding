@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/utils/responsive.dart';
+import '../../../../core/theme/wolt_colors.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../domain/models/food_item.dart';
@@ -10,175 +10,117 @@ import '../../domain/models/food_item.dart';
 class FoodDetailsSheet extends StatelessWidget {
   final FoodItem item;
 
-  const FoodDetailsSheet({
-    super.key,
-    required this.item,
-  });
+  const FoodDetailsSheet({super.key, required this.item});
 
   @override
   Widget build(BuildContext context) {
-    final res = Responsive(context);
-
     return SafeArea(
-      child: SingleChildScrollView(
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: WoltColors.border,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
             ),
-          ),
-          padding: EdgeInsets.all(res.padding(20.0)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              SizedBox(height: res.padding(16)),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.network(
-                  item.imageUrl,
-                  height: res.isSmallPhone ? 150 : 200,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    height: res.isSmallPhone ? 150 : 200,
-                    color: Colors.grey.shade200,
-                    child: const Icon(
-                      Icons.fastfood,
-                      size: 60,
-                      color: Colors.grey,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: res.padding(16)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.name,
-                      style: TextStyle(
-                        fontSize: res.fontSize(22),
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${item.price.toInt()} ₽',
-                    style: TextStyle(
-                      fontSize: res.fontSize(22),
-                      fontWeight: FontWeight.bold,
-                      color: Colors.orangeAccent,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                item.description,
-                style: TextStyle(
-                  color: Colors.grey.shade700,
-                  fontSize: res.fontSize(14),
-                ),
-              ),
-              SizedBox(height: res.padding(20)),
-              Text(
-                'Пищевая ценность на 100г',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: res.fontSize(14),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildNutrientChip('Ккал', '240', res),
-                  _buildNutrientChip('Белки', '12г', res),
-                  _buildNutrientChip('Жиры', '8г', res),
-                  _buildNutrientChip('Углеводы', '30г', res),
-                ],
-              ),
-              SizedBox(height: res.padding(24)),
-              SizedBox(
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.network(
+                item.imageUrl,
+                height: 210,
                 width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orangeAccent,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  height: 210,
+                  color: WoltColors.primaryLight,
+                  child: const Center(
+                    child: Icon(
+                      Icons.shopping_basket_outlined,
+                      size: 56,
+                      color: WoltColors.primary,
                     ),
                   ),
-                  onPressed: () {
-                    HapticFeedback.mediumImpact();
-
-                    context.read<CartBloc>().add(
-                          AddFoodToCart(item),
-                        );
-
-                    Navigator.pop(context);
-                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              item.name,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: WoltColors.textMain,
+              ),
+            ),
+            if (item.category.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: WoltColors.primaryLight,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   child: Text(
-                    'Добавить в корзину',
-                    style: TextStyle(
-                      fontSize: res.fontSize(16),
-                      fontWeight: FontWeight.bold,
+                    item.category,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: WoltColors.primary,
                     ),
                   ),
                 ),
               ),
             ],
-          ),
+            if (item.description.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                item.description,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: WoltColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 52,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: WoltColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  HapticFeedback.mediumImpact();
+                  context.read<CartBloc>().add(AddFoodToCart(item));
+                  Navigator.pop(context);
+                },
+                child: Text(
+                  'Добавить в корзину • ${item.price.toInt()} ₽',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildNutrientChip(
-    String label,
-    String value,
-    Responsive res,
-  ) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: res.padding(12),
-        vertical: res.padding(8),
-      ),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: res.fontSize(14),
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.grey,
-              fontSize: res.fontSize(11),
-            ),
-          ),
-        ],
       ),
     );
   }

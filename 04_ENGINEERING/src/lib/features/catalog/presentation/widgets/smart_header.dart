@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/theme/wolt_colors.dart';
 import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../../dark_store/presentation/bloc/dark_store_event.dart';
 import '../../../dark_store/presentation/bloc/dark_store_state.dart';
@@ -12,9 +13,9 @@ class SmartHeader extends StatelessWidget {
 
   String _getGreeting() {
     final hour = DateTime.now().hour;
-    if (hour < 12) return 'Доброе утро ☕';
-    if (hour < 18) return 'Добрый день 🥗';
-    return 'Добрый вечер 🍕';
+    if (hour < 12) return 'Доброе утро';
+    if (hour < 18) return 'Добрый день';
+    return 'Добрый вечер';
   }
 
   @override
@@ -31,23 +32,25 @@ class SmartHeader extends StatelessWidget {
                 children: [
                   Text(
                     _getGreeting(),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 13,
-                      color: Colors.grey.shade600,
+                      color: WoltColors.textSecondary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 2),
                   BlocBuilder<DarkStoreBloc, DarkStoreState>(
                     builder: (context, state) {
-                      String addressText = 'Определение адреса...';
+                      String addressText = 'Определение склада...';
                       if (state is DarkStoreLoaded) {
-                        addressText = state.darkStore.address;
+                        addressText =
+                            '${state.darkStore.name} • ${state.darkStore.address}';
                       } else if (state is DarkStoreError) {
-                        addressText = 'Адрес не определён (нажмите)';
+                        addressText = 'Склад не определён (нажмите)';
                       }
 
                       return InkWell(
+                        borderRadius: BorderRadius.circular(8),
                         onTap: () {
                           context
                               .read<DarkStoreBloc>()
@@ -56,7 +59,7 @@ class SmartHeader extends StatelessWidget {
                         child: Row(
                           children: [
                             const Icon(Icons.location_on,
-                                size: 16, color: Colors.orangeAccent),
+                                size: 17, color: WoltColors.primary),
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
@@ -64,12 +67,14 @@ class SmartHeader extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 15,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.bold,
+                                  color: WoltColors.textMain,
                                 ),
                               ),
                             ),
-                            const Icon(Icons.keyboard_arrow_down, size: 18),
+                            const Icon(Icons.keyboard_arrow_down,
+                                size: 18, color: WoltColors.textSecondary),
                           ],
                         ),
                       );
@@ -90,22 +95,21 @@ class SmartHeader extends StatelessWidget {
               },
               child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade100,
+                  color: WoltColors.primaryLight,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.directions_run,
-                        size: 16, color: Colors.orangeAccent),
+                    Icon(Icons.bolt, size: 16, color: WoltColors.primary),
                     SizedBox(width: 4),
                     Text(
                       '~15 мин',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Colors.orangeAccent,
+                        color: WoltColors.primary,
                       ),
                     ),
                   ],

@@ -11,8 +11,6 @@ class RuPhoneInputFormatter extends TextInputFormatter {
     final oldDigits = oldValue.text.replaceAll(RegExp(r'\D'), '');
     var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
 
-    // Если нажали Backspace и удалился разделитель (скобка, пробел или дефис),
-    // удаляем последнюю цифру, чтобы стирание не «застревало» на скобке.
     if (newValue.text.length < oldValue.text.length &&
         digits.length == oldDigits.length &&
         digits.isNotEmpty) {
@@ -21,6 +19,13 @@ class RuPhoneInputFormatter extends TextInputFormatter {
 
     if (digits.isEmpty) {
       return const TextEditingValue(text: '');
+    }
+
+    if (oldValue.text.isEmpty && (digits == '8' || digits == '7')) {
+      return const TextEditingValue(
+        text: '+7 (',
+        selection: TextSelection.collapsed(offset: 4),
+      );
     }
 
     if (digits.startsWith('8')) {

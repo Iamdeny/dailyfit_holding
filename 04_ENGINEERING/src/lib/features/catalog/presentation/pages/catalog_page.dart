@@ -21,8 +21,23 @@ import '../widgets/smart_header.dart';
 import '../widgets/sticky_cart_bar.dart';
 import '../widgets/stories_bar.dart';
 
-class CatalogPage extends StatelessWidget {
+class CatalogPage extends StatefulWidget {
   const CatalogPage({super.key});
+
+  @override
+  State<CatalogPage> createState() => _CatalogPageState();
+}
+
+class _CatalogPageState extends State<CatalogPage> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _selectedCat = 'Все';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -152,64 +167,123 @@ class CatalogPage extends StatelessWidget {
             if (state is CatalogLoaded) {
               final res = Responsive(context);
 
-              return SingleChildScrollView(
-                padding: EdgeInsets.all(res.padding(16.0)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SmartHeader(),
-                    const StoriesBar(),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _buildCategoryChip(
-                            context,
-                            'Все',
-                            state.selectedCategory == null,
+              // Динамически собираем категории из реальных товаров витрины
+              final categories = <String>{'Все'};
+              for (final item in state.items) {
+                if (item.category.trim().isNotEmpty) {
+                  categories.add(item.category.trim());
+                }
+              }
+
+              final filteredItems = state.items.where((item) {
+                final matchesCat = _selectedCat == 'Все' ||
+                    item.category.trim() == _selectedCat;
+                final q = _searchQuery.trim().toLowerCase();
+                final matchesSearch = q.isEmpty ||
+                    item.name.toLowerCase().contains(q) ||
+                    item.description.toLowerCase().contains(q);
+                return matchesCat && matchesSearch;
+              }).toList();
+
+              return RefreshIndicator(
+                onRefresh: () async {
+                  context.read<CatalogBloc>().add(LoadCatalogRequested());
+                },
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.all(res.padding(16.0)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SmartHeader(),
+                      // Поиск по товарам
+                      TextField(
+                        controller: _searchController,
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        decoration: InputDecoration(
+                          hintText: 'Поиск продуктов и блюд...',
+                          prefixIcon: const Icon(Icons.search,
+                              color: WoltColors.textSecondary),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: WoltColors.surface,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide:
+                                const BorderSide(color: WoltColors.border),
                           ),
-                          _buildCategoryChip(
-                            context,
-                            'Пицца',
-                            state.selectedCategory == 'Пицца',
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide:
+                                const BorderSide(color: WoltColors.border),
                           ),
-                          _buildCategoryChip(
-                            context,
-                            'Бургеры',
-                            state.selectedCategory == 'Бургеры',
-                          ),
-                          _buildCategoryChip(
-                            context,
-                            'Боулы',
-                            state.selectedCategory == 'Боулы',
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: res.gridCrossAxisCount,
-                        childAspectRatio: res.gridAspectRatio,
-                        crossAxisSpacing: res.padding(12),
-                        mainAxisSpacing: res.padding(12),
+                      const SizedBox(height: 16),
+                      const StoriesBar(),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 40,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: categories
+                              .map((cat) => _buildCategoryChip(
+                                    cat,
+                                    _selectedCat == cat,
+                                  ))
+                              .toList(),
+                        ),
                       ),
-                      itemCount: state.items.length,
-                      itemBuilder: (context, index) {
-                        return _FoodCard(
-                          item: state.items[index],
-                        );
-                      },
-                    ),
-                  ],
+                      const SizedBox(height: 18),
+                      if (filteredItems.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(32),
+                          decoration: BoxDecoration(
+                            color: WoltColors.surface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: WoltColors.border),
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'По вашему запросу ничего не найдено',
+                              style: TextStyle(color: WoltColors.textSecondary),
+                            ),
+                          ),
+                        )
+                      else
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: res.gridCrossAxisCount,
+                            childAspectRatio: res.gridAspectRatio,
+                            crossAxisSpacing: res.padding(12),
+                            mainAxisSpacing: res.padding(12),
+                          ),
+                          itemCount: filteredItems.length,
+                          itemBuilder: (context, index) {
+                            return _FoodCard(
+                              item: filteredItems[index],
+                            );
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               );
             }
-
             return const SizedBox.shrink();
           },
         ),
@@ -218,11 +292,7 @@ class CatalogPage extends StatelessWidget {
     );
   }
 
-  Widget _buildCategoryChip(
-    BuildContext context,
-    String title,
-    bool isSelected,
-  ) {
+  Widget _buildCategoryChip(String title, bool isSelected) {
     return Padding(
       padding: const EdgeInsets.only(right: 8.0),
       child: ChoiceChip(
@@ -242,13 +312,7 @@ class CatalogPage extends StatelessWidget {
         ),
         onSelected: (selected) {
           if (!selected) return;
-          if (title == 'Все') {
-            context.read<CatalogBloc>().add(LoadCatalogRequested());
-          } else {
-            context.read<CatalogBloc>().add(
-                  FilterCatalogByCategoryRequested(title),
-                );
-          }
+          setState(() => _selectedCat = title);
         },
       ),
     );
@@ -257,11 +321,9 @@ class CatalogPage extends StatelessWidget {
 
 class _FoodCard extends StatelessWidget {
   final FoodItem item;
-
   const _FoodCard({
     required this.item,
   });
-
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -347,7 +409,7 @@ class _FoodCard extends StatelessWidget {
                       InkWell(
                         onTap: () {
                           HapticFeedback.mediumImpact();
-                          context.read().add(AddFoodToCart(item));
+                          context.read<CartBloc>().add(AddFoodToCart(item));
                         },
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
