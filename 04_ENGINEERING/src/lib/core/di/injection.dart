@@ -17,6 +17,7 @@ import '../../features/dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../features/orders/presentation/bloc/order_bloc.dart';
 import '../services/live_tracking_service.dart';
 import '../services/location_service.dart';
+import '../../features/dark_store/presentation/bloc/dark_store_state.dart';
 
 final getIt = GetIt.instance;
 
@@ -28,7 +29,13 @@ Future<void> initDependencies() async {
     ApiClient(
       baseUrl:
           'http://127.0.0.1:8080', // 10.0.2.2 для эмулятора Android (или local IP)
-      getDarkStoreId: () => 'ds_darkstore_123', // Временно мок контекста
+      getDarkStoreId: () {
+        if (getIt.isRegistered<DarkStoreBloc>()) {
+          final s = getIt<DarkStoreBloc>().state;
+          if (s is DarkStoreLoaded) return s.darkStore.id;
+        }
+        return '';
+      },
     ),
   );
 

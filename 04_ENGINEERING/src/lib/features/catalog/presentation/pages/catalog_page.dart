@@ -23,6 +23,7 @@ import '../widgets/sticky_cart_bar.dart';
 import '../widgets/stories_bar.dart';
 import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../../dark_store/presentation/bloc/dark_store_event.dart';
+import '../../../dark_store/presentation/bloc/dark_store_state.dart';
 
 class CatalogPage extends StatefulWidget {
   const CatalogPage({super.key});
@@ -45,267 +46,275 @@ class _CatalogPageState extends State<CatalogPage> {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<CatalogBloc>(
-      create: (_) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
-      child: Scaffold(
-        backgroundColor: WoltColors.background,
-        appBar: AppBar(
-          backgroundColor: WoltColors.surface,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          title: Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: WoltColors.primary,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'DailyFood',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Мирный',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: WoltColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.delivery_dining_outlined,
-                  color: WoltColors.primary),
-              tooltip: 'Активный заказ',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const OrderTrackingPage(),
-                  ),
-                );
-              },
-            ),
-            IconButton(
-              icon:
-                  const Icon(Icons.person_outline, color: WoltColors.textMain),
-              tooltip: 'Профиль и заказы',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ProfilePage(),
-                  ),
-                );
-              },
-            ),
-            BlocBuilder<CartBloc, CartState>(
-              builder: (context, state) {
-                return Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.shopping_bag_outlined,
-                          color: WoltColors.textMain),
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const CartPage(),
-                          ),
-                        );
-                      },
-                    ),
-                    if (state.totalQuantity > 0)
-                      Positioned(
-                        right: 6,
-                        top: 6,
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: WoltColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            '${state.totalQuantity}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
-        body: BlocBuilder<CatalogBloc, CatalogState>(
-          builder: (context, state) {
-            if (state is CatalogLoading) {
-              return const CatalogShimmer();
+        create: (_) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
+        child: BlocListener<DarkStoreBloc, DarkStoreState>(
+          listener: (context, dsState) {
+            if (dsState is DarkStoreLoaded) {
+              context.read<CatalogBloc>().add(LoadCatalogRequested());
             }
-
-            if (state is CatalogError) {
-              return Center(
-                child: Text(
-                  'Ошибка загрузки меню: ${state.message}',
-                  style: const TextStyle(color: WoltColors.statusOffText),
-                ),
-              );
-            }
-
-            if (state is CatalogLoaded) {
-              final res = Responsive(context);
-              final pad = res.padding(16.0);
-
-              final categories = <String>{'Все'};
-              for (final item in state.items) {
-                if (item.category.trim().isNotEmpty) {
-                  categories.add(item.category.trim());
-                }
-              }
-
-              final filteredItems = state.items.where((item) {
-                final matchesCat = _selectedCat == 'Все' ||
-                    item.category.trim() == _selectedCat;
-                final q = _searchQuery.trim().toLowerCase();
-                final matchesSearch = q.isEmpty ||
-                    item.name.toLowerCase().contains(q) ||
-                    item.description.toLowerCase().contains(q);
-                return matchesCat && matchesSearch;
-              }).toList();
-
-              return RefreshIndicator(
-                onRefresh: () async {
-                  context.read<CatalogBloc>().add(LoadCatalogRequested());
-                  context
-                      .read<DarkStoreBloc>()
-                      .add(const ResolveDarkStoreRequested());
-                },
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SmartHeader(),
-                            const ActiveOrderBanner(),
-                            TextField(
-                              controller: _searchController,
-                              onChanged: (v) =>
-                                  setState(() => _searchQuery = v),
-                              decoration: InputDecoration(
-                                hintText: 'Поиск продуктов и блюд...',
-                                prefixIcon: const Icon(Icons.search,
-                                    color: WoltColors.textSecondary),
-                                suffixIcon: _searchQuery.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(Icons.close, size: 18),
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() => _searchQuery = '');
-                                        },
-                                      )
-                                    : null,
-                                filled: true,
-                                fillColor: WoltColors.surface,
-                                contentPadding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                      color: WoltColors.border),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                      color: WoltColors.border),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const StoriesBar(),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // Прилипающая при скролле панель категорий в стиле Wolt
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _StickyCategoriesDelegate(
-                        categories: categories.toList(),
-                        selectedCategory: _selectedCat,
-                        horizontalPadding: pad,
-                        onSelect: (cat) => setState(() => _selectedCat = cat),
-                      ),
-                    ),
-                    if (filteredItems.isEmpty)
-                      SliverPadding(
-                        padding: EdgeInsets.all(pad),
-                        sliver: SliverToBoxAdapter(
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(32),
-                            decoration: BoxDecoration(
-                              color: WoltColors.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: WoltColors.border),
-                            ),
-                            child: const Center(
-                              child: Text(
-                                'По вашему запросу ничего не найдено',
-                                style:
-                                    TextStyle(color: WoltColors.textSecondary),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: res.gridCrossAxisCount,
-                            childAspectRatio: res.gridAspectRatio,
-                            crossAxisSpacing: res.padding(12),
-                            mainAxisSpacing: res.padding(12),
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) => _FoodCard(
-                              item: filteredItems[index],
-                            ),
-                            childCount: filteredItems.length,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            }
-            return const SizedBox.shrink();
           },
-        ),
-        bottomNavigationBar: const StickyCartBar(),
-      ),
-    );
+          child: Scaffold(
+            backgroundColor: WoltColors.background,
+            appBar: AppBar(
+              backgroundColor: WoltColors.surface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              title: Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: WoltColors.primary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'DailyFood',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Мирный',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: WoltColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.delivery_dining_outlined,
+                      color: WoltColors.primary),
+                  tooltip: 'Активный заказ',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const OrderTrackingPage(),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.person_outline,
+                      color: WoltColors.textMain),
+                  tooltip: 'Профиль и заказы',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ProfilePage(),
+                      ),
+                    );
+                  },
+                ),
+                BlocBuilder<CartBloc, CartState>(
+                  builder: (context, state) {
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.shopping_bag_outlined,
+                              color: WoltColors.textMain),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const CartPage(),
+                              ),
+                            );
+                          },
+                        ),
+                        if (state.totalQuantity > 0)
+                          Positioned(
+                            right: 6,
+                            top: 6,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
+                                color: WoltColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                '${state.totalQuantity}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+            body: BlocBuilder<CatalogBloc, CatalogState>(
+              builder: (context, state) {
+                if (state is CatalogLoading) {
+                  return const CatalogShimmer();
+                }
+
+                if (state is CatalogError) {
+                  return Center(
+                    child: Text(
+                      'Ошибка загрузки меню: ${state.message}',
+                      style: const TextStyle(color: WoltColors.statusOffText),
+                    ),
+                  );
+                }
+
+                if (state is CatalogLoaded) {
+                  final res = Responsive(context);
+                  final pad = res.padding(16.0);
+
+                  final categories = <String>{'Все'};
+                  for (final item in state.items) {
+                    if (item.category.trim().isNotEmpty) {
+                      categories.add(item.category.trim());
+                    }
+                  }
+
+                  final filteredItems = state.items.where((item) {
+                    final matchesCat = _selectedCat == 'Все' ||
+                        item.category.trim() == _selectedCat;
+                    final q = _searchQuery.trim().toLowerCase();
+                    final matchesSearch = q.isEmpty ||
+                        item.name.toLowerCase().contains(q) ||
+                        item.description.toLowerCase().contains(q);
+                    return matchesCat && matchesSearch;
+                  }).toList();
+
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      context.read<CatalogBloc>().add(LoadCatalogRequested());
+                      context
+                          .read<DarkStoreBloc>()
+                          .add(const ResolveDarkStoreRequested());
+                    },
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SmartHeader(),
+                                const ActiveOrderBanner(),
+                                TextField(
+                                  controller: _searchController,
+                                  onChanged: (v) =>
+                                      setState(() => _searchQuery = v),
+                                  decoration: InputDecoration(
+                                    hintText: 'Поиск продуктов и блюд...',
+                                    prefixIcon: const Icon(Icons.search,
+                                        color: WoltColors.textSecondary),
+                                    suffixIcon: _searchQuery.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(Icons.close,
+                                                size: 18),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(() => _searchQuery = '');
+                                            },
+                                          )
+                                        : null,
+                                    filled: true,
+                                    fillColor: WoltColors.surface,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        vertical: 12),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: const BorderSide(
+                                          color: WoltColors.border),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: const BorderSide(
+                                          color: WoltColors.border),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                const StoriesBar(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Прилипающая при скролле панель категорий в стиле Wolt
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _StickyCategoriesDelegate(
+                            categories: categories.toList(),
+                            selectedCategory: _selectedCat,
+                            horizontalPadding: pad,
+                            onSelect: (cat) =>
+                                setState(() => _selectedCat = cat),
+                          ),
+                        ),
+                        if (filteredItems.isEmpty)
+                          SliverPadding(
+                            padding: EdgeInsets.all(pad),
+                            sliver: SliverToBoxAdapter(
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(32),
+                                decoration: BoxDecoration(
+                                  color: WoltColors.surface,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: WoltColors.border),
+                                ),
+                                child: const Center(
+                                  child: Text(
+                                    'По вашему запросу ничего не найдено',
+                                    style: TextStyle(
+                                        color: WoltColors.textSecondary),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: res.gridCrossAxisCount,
+                                childAspectRatio: res.gridAspectRatio,
+                                crossAxisSpacing: res.padding(12),
+                                mainAxisSpacing: res.padding(12),
+                              ),
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) => _FoodCard(
+                                  item: filteredItems[index],
+                                ),
+                                childCount: filteredItems.length,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+            bottomNavigationBar: const StickyCartBar(),
+          ),
+        ));
   }
 }
 
