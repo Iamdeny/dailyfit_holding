@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
-import 'package:latlong2/latlong.dart';
+import 'package:yandex_mapkit/yandex_mapkit.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/services/location_service.dart';
@@ -20,9 +19,10 @@ class AddressMapPickerPage extends StatefulWidget {
 }
 
 class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
-  final MapController _mapController = MapController();
-  late LatLng _center;
+  YandexMapController? _mapController;
+  late Point _center;
   Timer? _debounce;
+  Timer? _searchDebounce;
 
   late final TextEditingController _streetCtrl;
   late final TextEditingController _aptCtrl;
@@ -34,13 +34,15 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
   String _selectedLabel = 'Дом';
   bool _isGeocoding = false;
   bool _isLocatingGps = false;
+  String? _statusHint;
+  List<Map<String, dynamic>> _suggestions = [];
 
   @override
   void initState() {
     super.initState();
-    _center = LatLng(
-      widget.initial?.latitude ?? 62.5477,
-      widget.initial?.longitude ?? 113.9809,
+    _center = Point(
+      latitude: widget.initial?.latitude ?? 62.5477,
+      longitude: widget.initial?.longitude ?? 113.9809,
     );
     _selectedLabel = widget.initial?.label ?? 'Дом';
     _streetCtrl = TextEditingController(
@@ -51,16 +53,13 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
     _floorCtrl = TextEditingController(text: widget.initial?.floor ?? '');
     _intercomCtrl = TextEditingController(text: widget.initial?.intercom ?? '');
     _noteCtrl = TextEditingController(text: widget.initial?.courierNote ?? '');
-
-    if (widget.initial == null) {
-      _reverseGeocode(_center);
-    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _mapController.dispose();
+    _searchDebounce?.cancel();
+    _mapController?.dispose();
     _streetCtrl.dispose();
     _aptCtrl.dispose();
     _entranceCtrl.dispose();
@@ -70,43 +69,147 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
     super.dispose();
   }
 
-  void _onMapPositionChanged(MapCamera camera, bool hasGesture) {
-    _center = camera.center;
-    if (!hasGesture) return;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 550), () {
-      if (mounted) _reverseGeocode(_center);
+  Future<void> _reverseGeocode(Point point) async {
+    setState(() {
+      _isGeocoding = true;
+      _suggestions = [];
+    });
+
+    String? resolvedAddress;
+
+    // 1. Нативный геокодер Яндекс MapKit
+    try {
+      final (_, resultFuture) = await YandexSearch.searchByPoint(
+        point: point,
+        zoom: 18,
+        searchOptions: const SearchOptions(
+          searchType: SearchType.geo,
+          geometry: false,
+        ),
+      );
+      final result = await resultFuture;
+      final items = result.items ?? [];
+      if (items.isNotEmpty) {
+        final top = items.first;
+        final meta = top.toponymMetadata?.address;
+        final formatted = meta?.formattedAddress ?? top.name;
+        if (formatted.isNotEmpty) {
+          resolvedAddress = formatted
+              .replaceFirst('Россия, ', '')
+              .replaceFirst('Республика Саха (Якутия), ', '');
+        }
+      }
+    } catch (_) {}
+
+    // 2. Резервный геокодер по координатам
+    if (resolvedAddress == null || resolvedAddress.isEmpty) {
+      try {
+        final uri = Uri.https(
+          'nominatim.openstreetmap.org',
+          '/reverse',
+          {
+            'format': 'jsonv2',
+            'lat': point.latitude.toString(),
+            'lon': point.longitude.toString(),
+            'zoom': '18',
+            'addressdetails': '1',
+            'accept-language': 'ru',
+          },
+        );
+        final res = await http.get(uri, headers: {
+          'User-Agent': 'DailyFoodMirny/1.0 (contact@dailyfood.local)',
+        }).timeout(const Duration(seconds: 5));
+
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+          final addr = (data['address'] as Map?) ?? {};
+          final city =
+              addr['city'] ?? addr['town'] ?? addr['village'] ?? 'г. Мирный';
+          final road = (addr['road'] ?? addr['pedestrian'] ?? '').toString();
+          final house = (addr['house_number'] ?? '').toString();
+
+          if (road.isNotEmpty) {
+            resolvedAddress =
+                house.isNotEmpty ? '$city, $road, $house' : '$city, $road';
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isGeocoding = false;
+      if (resolvedAddress != null && resolvedAddress.isNotEmpty) {
+        _streetCtrl.text = resolvedAddress;
+        _statusHint = null;
+      } else {
+        _statusHint =
+            'Точка выбрана (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)}) — уточните дом вручную';
+      }
     });
   }
 
-  Future<void> _reverseGeocode(LatLng point) async {
-    setState(() => _isGeocoding = true);
-    try {
-      final uri = Uri.parse(
-        'https://openstreetmap.org{point.latitude}&lon=${point.longitude}&zoom=18&addressdetails=1&accept-language=ru',
-      );
-      final res = await http.get(uri, headers: {
-        'User-Agent': 'DailyFoodMirny/1.0',
-      }).timeout(const Duration(seconds: 5));
-
-      if (res.statusCode == 200 && mounted) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
-        final addr = (data['address'] as Map?) ?? {};
-        final city =
-            addr['city'] ?? addr['town'] ?? addr['village'] ?? 'г. Мирный';
-        final road = (addr['road'] ?? addr['pedestrian'] ?? '').toString();
-        final house = (addr['house_number'] ?? '').toString();
-
-        if (road.isNotEmpty) {
-          _streetCtrl.text =
-              house.isNotEmpty ? '$city, $road, $house' : '$city, $road';
-        }
-      }
-    } catch (_) {
-      // Оставляем текущий текст, если сеть недоступна
-    } finally {
-      if (mounted) setState(() => _isGeocoding = false);
+  void _onStreetTyped(String query) {
+    _searchDebounce?.cancel();
+    final q = query.trim();
+    if (q.length < 3) {
+      setState(() => _suggestions = []);
+      return;
     }
+
+    _searchDebounce = Timer(const Duration(milliseconds: 450), () async {
+      try {
+        final uri = Uri.https(
+          'nominatim.openstreetmap.org',
+          '/search',
+          {
+            'format': 'jsonv2',
+            'q': q.toLowerCase().contains('мирн') ? q : 'Мирный Якутия $q',
+            'addressdetails': '1',
+            'limit': '5',
+            'accept-language': 'ru',
+          },
+        );
+        final res = await http.get(uri, headers: {
+          'User-Agent': 'DailyFoodMirny/1.0 (contact@dailyfood.local)',
+        }).timeout(const Duration(seconds: 5));
+
+        if (res.statusCode == 200 && mounted) {
+          final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+          final parsed = <Map<String, dynamic>>[];
+          for (final item in list) {
+            final m = item as Map;
+            final addr = (m['address'] as Map?) ?? {};
+            final road = (addr['road'] ?? addr['pedestrian'] ?? '').toString();
+            final house = (addr['house_number'] ?? '').toString();
+            final title = road.isNotEmpty
+                ? (house.isNotEmpty
+                    ? 'г. Мирный, $road, $house'
+                    : 'г. Мирный, $road')
+                : (m['display_name']?.toString() ?? '');
+            final lat = double.tryParse(m['lat']?.toString() ?? '');
+            final lon = double.tryParse(m['lon']?.toString() ?? '');
+            if (title.isNotEmpty && lat != null && lon != null) {
+              parsed.add({'title': title, 'lat': lat, 'lon': lon});
+            }
+          }
+          setState(() => _suggestions = parsed);
+        }
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _moveToPoint(Point target, {double zoom = 17.5}) async {
+    _center = target;
+    await _mapController?.moveCamera(
+      CameraUpdate.newCameraPosition(
+        CameraPosition(target: target, zoom: zoom),
+      ),
+      animation: const MapAnimation(
+        type: MapAnimationType.smooth,
+        duration: 0.45,
+      ),
+    );
   }
 
   Future<void> _moveToCurrentGps() async {
@@ -120,16 +223,14 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
               pos.latitude < 72 &&
               pos.longitude > 105 &&
               pos.longitude < 160)
-          ? LatLng(pos.latitude, pos.longitude)
-          : const LatLng(62.5477, 113.9809);
+          ? Point(latitude: pos.latitude, longitude: pos.longitude)
+          : const Point(latitude: 62.5477, longitude: 113.9809);
 
-      _center = target;
-      _mapController.move(target, 17);
+      await _moveToPoint(target, zoom: 17);
       await _reverseGeocode(target);
     } catch (_) {
-      const fallback = LatLng(62.5477, 113.9809);
-      _center = fallback;
-      _mapController.move(fallback, 16);
+      const fallback = Point(latitude: 62.5477, longitude: 113.9809);
+      await _moveToPoint(fallback, zoom: 16.5);
     } finally {
       if (mounted) setState(() => _isLocatingGps = false);
     }
@@ -190,27 +291,34 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
       ),
       body: Column(
         children: [
-          // Верхняя часть: интерактивная карта с фиксированным центральным пином
           Expanded(
             flex: 5,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: _center,
-                    initialZoom: 16.5,
-                    onPositionChanged: _onMapPositionChanged,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.dailyfood.app',
-                    ),
-                  ],
+                YandexMap(
+                  onMapCreated: (controller) async {
+                    _mapController = controller;
+                    await controller.moveCamera(
+                      CameraUpdate.newCameraPosition(
+                        CameraPosition(target: _center, zoom: 17),
+                      ),
+                    );
+                  },
+                  onMapTap: (point) async {
+                    await _moveToPoint(point, zoom: 17.5);
+                    await _reverseGeocode(point);
+                  },
+                  onCameraPositionChanged: (cameraPosition, reason, finished) {
+                    _center = cameraPosition.target;
+                    if (finished && reason == CameraUpdateReason.gestures) {
+                      _debounce?.cancel();
+                      _debounce = Timer(const Duration(milliseconds: 250), () {
+                        if (mounted) _reverseGeocode(_center);
+                      });
+                    }
+                  },
                 ),
-                // Фиксированный пин в центре карты
                 IgnorePointer(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -240,7 +348,6 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                     ],
                   ),
                 ),
-                // Кнопка центрирования по GPS
                 Positioned(
                   right: 16,
                   bottom: 16,
@@ -261,8 +368,6 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
               ],
             ),
           ),
-
-          // Нижняя форма деталей адреса (сетка 2×2 — всё читается свободно)
           Expanded(
             flex: 6,
             child: Container(
@@ -315,18 +420,63 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                         );
                       }).toList(),
                     ),
-
                     const SizedBox(height: 12),
                     TextField(
                       controller: _streetCtrl,
+                      onChanged: _onStreetTyped,
                       decoration: _fieldStyle(
                         'Улица и номер дома',
                         hint: 'г. Мирный, ул. Тихонова, 7',
                         icon: Icons.location_on_outlined,
                       ),
                     ),
+                    if (_statusHint != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _statusHint!,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: WoltColors.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                    if (_suggestions.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: WoltColors.background,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: WoltColors.border),
+                        ),
+                        child: Column(
+                          children: _suggestions.map((s) {
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.place_outlined,
+                                  size: 18, color: WoltColors.primary),
+                              title: Text(
+                                s['title'] as String,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              onTap: () async {
+                                final pt = Point(
+                                  latitude: s['lat'] as double,
+                                  longitude: s['lon'] as double,
+                                );
+                                setState(() {
+                                  _streetCtrl.text = s['title'] as String;
+                                  _suggestions = [];
+                                  _statusHint = null;
+                                });
+                                await _moveToPoint(pt, zoom: 17.5);
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 10),
-// Ряд 1: Квартира/офис + Подъезд
                     Row(
                       children: [
                         Expanded(
@@ -346,7 +496,6 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                       ],
                     ),
                     const SizedBox(height: 10),
-// Ряд 2: Этаж + Домофон
                     Row(
                       children: [
                         Expanded(

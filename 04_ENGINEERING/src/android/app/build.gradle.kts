@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.iamdeny.dailyfood"
-        minSdk = flutter.minSdkVersion
+        minSdk = 26
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -36,4 +36,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("com.yandex.android:maps.mobile:4.26.1-full")
 }
