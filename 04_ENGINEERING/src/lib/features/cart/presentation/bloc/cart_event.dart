@@ -19,3 +19,8 @@ class UpdateQuantity extends CartEvent {
 }
 
 class ClearCart extends CartEvent {}
+
+class SyncCartStock extends CartEvent {
+  final List<FoodItem> freshCatalog;
+  SyncCartStock(this.freshCatalog);
+}

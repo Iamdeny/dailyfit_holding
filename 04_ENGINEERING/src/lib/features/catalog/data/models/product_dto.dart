@@ -1,7 +1,8 @@
-// lib/features/catalog/data/models/product_dto.dart
 class ProductDto {
   final String id;
   final String name;
+  final String description;
+  final String category;
   final double price;
   final String? imageUrl;
   final int availableQuantity;
@@ -10,6 +11,8 @@ class ProductDto {
   const ProductDto({
     required this.id,
     required this.name,
+    this.description = '',
+    this.category = '',
     required this.price,
     this.imageUrl,
     required this.availableQuantity,
@@ -17,13 +20,19 @@ class ProductDto {
   });
 
   factory ProductDto.fromJson(Map<String, dynamic> json) {
+    final rawQty = json['available_quantity'] ?? json['quantity'] ?? 0;
+    final parsedQty =
+        rawQty is num ? rawQty.toInt() : int.tryParse(rawQty.toString()) ?? 0;
+
     return ProductDto(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      price: (json['price'] as num).toDouble(),
-      imageUrl: json['image_url'] as String?,
-      availableQuantity: json['available_quantity'] as int? ?? 0,
-      isAvailable: json['is_available'] as bool? ?? false,
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
+      price: (json['price'] as num?)?.toDouble() ?? 0.0,
+      imageUrl: json['image_url']?.toString(),
+      availableQuantity: parsedQty,
+      isAvailable: json['is_available'] as bool? ?? (parsedQty > 0),
     );
   }
 }

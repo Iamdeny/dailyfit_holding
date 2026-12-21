@@ -17,6 +17,7 @@ class CartPage extends StatefulWidget {
 
 class _CartPageState extends State<CartPage> {
   Map<String, StockConflict> _conflictsByProductId = {};
+  String? _limitWarnProductId;
 
   void _fixAllConflicts(CartBloc cartBloc) {
     for (final c in _conflictsByProductId.values) {
@@ -34,15 +35,19 @@ class _CartPageState extends State<CartPage> {
       appBar: AppBar(
         backgroundColor: WoltColors.surface,
         surfaceTintColor: Colors.transparent,
-        title: const Text('Корзина',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Корзина',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           BlocBuilder<CartBloc, CartState>(
             builder: (context, state) {
               if (state.items.isEmpty) return const SizedBox.shrink();
               return IconButton(
-                icon: const Icon(Icons.delete_outline,
-                    color: WoltColors.textSecondary),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: WoltColors.textSecondary,
+                ),
                 tooltip: 'Очистить корзину',
                 onPressed: () {
                   setState(() => _conflictsByProductId = {});
@@ -60,15 +65,19 @@ class _CartPageState extends State<CartPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.shopping_bag_outlined,
-                      size: 72, color: WoltColors.textSecondary),
+                  Icon(
+                    Icons.shopping_bag_outlined,
+                    size: 72,
+                    color: WoltColors.textSecondary,
+                  ),
                   SizedBox(height: 16),
                   Text(
                     'Ваша корзина пуста',
                     style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: WoltColors.textSecondary),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: WoltColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -97,8 +106,11 @@ class _CartPageState extends State<CartPage> {
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.info_outline,
-                          color: WoltColors.statusOffText, size: 20),
+                      Icon(
+                        Icons.info_outline,
+                        color: WoltColors.statusOffText,
+                        size: 20,
+                      ),
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -125,6 +137,9 @@ class _CartPageState extends State<CartPage> {
                         conflict != null && conflict.availableQty <= 0;
                     final isLowStock =
                         conflict != null && conflict.availableQty > 0;
+                    final maxStock = item.foodItem.availableQuantity;
+                    final reachedMax = isLowStock ||
+                        (maxStock > 0 && item.quantity >= maxStock);
 
                     return Opacity(
                       opacity: isOutOfStock ? 0.65 : 1.0,
@@ -149,12 +164,14 @@ class _CartPageState extends State<CartPage> {
                                 width: 60,
                                 height: 60,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
+                                errorBuilder: (ctx, err, stack) => Container(
                                   width: 60,
                                   height: 60,
                                   color: WoltColors.primaryLight,
-                                  child: const Icon(Icons.shopping_basket,
-                                      color: WoltColors.primary),
+                                  child: const Icon(
+                                    Icons.shopping_basket,
+                                    color: WoltColors.primary,
+                                  ),
                                 ),
                               ),
                             ),
@@ -177,7 +194,9 @@ class _CartPageState extends State<CartPage> {
                                   if (isOutOfStock)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 2),
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
                                       decoration: BoxDecoration(
                                         color: WoltColors.statusOffBg,
                                         borderRadius: BorderRadius.circular(6),
@@ -191,7 +210,8 @@ class _CartPageState extends State<CartPage> {
                                         ),
                                       ),
                                     )
-                                  else if (isLowStock)
+                                  else if (_limitWarnProductId ==
+                                      item.foodItem.id)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 2),
@@ -200,7 +220,7 @@ class _CartPageState extends State<CartPage> {
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
-                                        'Осталось только ${conflict.availableQty} шт.',
+                                        '${item.foodItem.price.toInt()} ₽ • Максимум $maxStock шт. на складе',
                                         style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -208,24 +228,19 @@ class _CartPageState extends State<CartPage> {
                                         ),
                                       ),
                                     )
-                                  else
-                                    Text(
-                                      '${item.foodItem.price.toInt()} ₽',
-                                      style: const TextStyle(
-                                          color: WoltColors.textSecondary,
-                                          fontWeight: FontWeight.w600),
-                                    ),
                                 ],
                               ),
                             ),
                             if (isOutOfStock)
                               IconButton(
-                                icon: const Icon(Icons.delete_outline,
-                                    color: WoltColors.statusOffText),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  color: WoltColors.statusOffText,
+                                ),
                                 tooltip: 'Убрать из корзины',
                                 onPressed: () {
                                   context
-                                      .read()
+                                      .read<CartBloc>()
                                       .add(UpdateQuantity(item.foodItem.id, 0));
                                   setState(() {
                                     _conflictsByProductId
@@ -245,10 +260,17 @@ class _CartPageState extends State<CartPage> {
                                       icon: const Icon(Icons.remove, size: 18),
                                       onPressed: () {
                                         final nextQty = item.quantity - 1;
-                                        context.read().add(
+                                        context.read<CartBloc>().add(
                                               UpdateQuantity(
-                                                  item.foodItem.id, nextQty),
+                                                item.foodItem.id,
+                                                nextQty,
+                                              ),
                                             );
+                                        if (_limitWarnProductId ==
+                                            item.foodItem.id) {
+                                          setState(
+                                              () => _limitWarnProductId = null);
+                                        }
                                         if (conflict != null &&
                                             nextQty <= conflict.availableQty) {
                                           setState(() {
@@ -261,26 +283,32 @@ class _CartPageState extends State<CartPage> {
                                     Text(
                                       '${item.quantity}',
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
                                     ),
                                     IconButton(
                                       icon: Icon(
                                         Icons.add,
                                         size: 18,
-                                        color: isLowStock
+                                        color: reachedMax
                                             ? WoltColors.textSecondary
                                             : WoltColors.primary,
                                       ),
-                                      onPressed: isLowStock
-                                          ? null
-                                          : () {
-                                              context.read().add(
-                                                    UpdateQuantity(
-                                                        item.foodItem.id,
-                                                        item.quantity + 1),
-                                                  );
-                                            },
+                                      onPressed: () {
+                                        if (reachedMax) {
+                                          setState(() => _limitWarnProductId =
+                                              item.foodItem.id);
+                                          return;
+                                        }
+
+                                        context.read<CartBloc>().add(
+                                              UpdateQuantity(
+                                                item.foodItem.id,
+                                                item.quantity + 1,
+                                              ),
+                                            );
+                                      },
                                     ),
                                   ],
                                 ),
@@ -307,7 +335,9 @@ class _CartPageState extends State<CartPage> {
                           const Text(
                             'Итого к оплате',
                             style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.bold),
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           Text(
                             '${state.totalAmount.toInt()} ₽',
@@ -342,7 +372,7 @@ class _CartPageState extends State<CartPage> {
                                 await Navigator.push<List<StockConflict>>(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const CheckoutPage(),
+                                builder: (ctx) => const CheckoutPage(),
                               ),
                             );
                             if (result != null &&
@@ -360,7 +390,9 @@ class _CartPageState extends State<CartPage> {
                                 ? 'Обновить корзину и продолжить'
                                 : 'Перейти к оформлению',
                             style: const TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.bold),
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
