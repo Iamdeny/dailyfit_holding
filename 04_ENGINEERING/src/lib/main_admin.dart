@@ -9,6 +9,7 @@ import 'admin/screens/team_tab.dart';
 import 'admin/screens/insights_tab.dart';
 import 'admin/screens/catalog_tab.dart';
 import 'admin/screens/orders_tab.dart';
+import 'core/widgets/ru_phone_field.dart';
 
 void main() {
   runApp(const DailyFoodAdminApp());
@@ -41,18 +42,48 @@ class AdminLoginScreen extends StatefulWidget {
 
 class AdminLoginScreenState extends State<AdminLoginScreen> {
   final TextEditingController phoneCtrl =
-      TextEditingController(text: '79990000001');
+      TextEditingController(text: '+7 (999) 000-00-01');
   final AdminApi api = AdminApi();
   bool isLoading = false;
+  bool isPhoneComplete = true;
   String? errorText;
 
+  @override
+  void initState() {
+    super.initState();
+    phoneCtrl.addListener(_onPhoneChanged);
+  }
+
+  void _onPhoneChanged() {
+    final digits = RuPhoneField.extractDigits(phoneCtrl.text);
+    final complete = digits.length == 11;
+    if (complete != isPhoneComplete) {
+      setState(() => isPhoneComplete = complete);
+    }
+  }
+
+  @override
+  void dispose() {
+    phoneCtrl.removeListener(_onPhoneChanged);
+    phoneCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> handleLogin() async {
+    final cleanPhone = RuPhoneField.extractDigits(phoneCtrl.text);
+    if (cleanPhone.length != 11 || !cleanPhone.startsWith('7')) {
+      setState(() {
+        errorText = 'Введите корректный номер телефона РФ (11 цифр)';
+      });
+      return;
+    }
+
     setState(() {
       isLoading = true;
       errorText = null;
     });
     try {
-      await api.login(phoneCtrl.text.trim());
+      await api.login(cleanPhone);
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
@@ -107,13 +138,9 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
               const Text('Вход для администратора сети дарксторов',
                   style: TextStyle(color: WoltColors.textSecondary)),
               const SizedBox(height: 20),
-              TextField(
+              RuPhoneField(
                 controller: phoneCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Телефон администратора',
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
+                labelText: 'Телефон администратора',
               ),
               if (errorText != null) ...[
                 const SizedBox(height: 12),
@@ -131,7 +158,8 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: isLoading ? null : handleLogin,
+                  onPressed:
+                      (isLoading || !isPhoneComplete) ? null : handleLogin,
                   child: isLoading
                       ? const SizedBox(
                           width: 22,
