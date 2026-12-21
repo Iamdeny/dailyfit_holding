@@ -101,84 +101,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
         body: BlocConsumer<OrderBloc, OrderState>(
           listener: (context, state) {
-            if (state is OrderStockConflict) {
-              showModalBottomSheet(
-                context: context,
-                backgroundColor: WoltColors.surface,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                ),
-                builder: (ctx) => Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Некоторые товары закончились',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Пока вы оформляли заказ, остатки на складе изменились:',
-                        style: TextStyle(
-                            fontSize: 13, color: WoltColors.textSecondary),
-                      ),
-                      const SizedBox(height: 14),
-                      ...state.conflicts.map((c) => Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.info_outline,
-                                    color: WoltColors.statusOffText, size: 18),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    c.availableQty <= 0
-                                        ? '${c.productName} — закончился (уберём из корзины)'
-                                        : '${c.productName} — осталось ${c.availableQty} шт. из ${c.requestedQty}',
-                                    style: const TextStyle(fontSize: 14),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )),
-                      const SizedBox(height: 18),
-                      SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: WoltColors.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () {
-                            final cartBloc = context.read<CartBloc>();
-                            for (final c in state.conflicts) {
-                              cartBloc.add(
-                                UpdateQuantity(c.productId, c.availableQty),
-                              );
-                            }
-                            Navigator.pop(ctx);
-                            if (cartBloc.state.items.isEmpty) {
-                              Navigator.pop(context);
-                            }
-                          },
-                          child: const Text(
-                            'Обновить корзину',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
             if (state is OrderSuccess) {
               context.read<CartBloc>().add(ClearCart());
 
@@ -189,6 +111,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 (route) => route.isFirst,
               );
+            }
+
+            if (state is OrderStockConflict) {
+              Navigator.pop(context, state.conflicts);
             }
 
             if (state is OrderFailure) {

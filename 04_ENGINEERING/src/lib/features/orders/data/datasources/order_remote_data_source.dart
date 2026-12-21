@@ -28,7 +28,14 @@ class OrderRemoteDataSource {
       '/api/v1/catalog',
       queryParameters: {'lat': latitude, 'lon': longitude},
     );
-    final products = (res.data as List?) ?? [];
+
+    final rawData = res.data;
+    final List<dynamic> products = rawData is List
+        ? rawData
+        : (rawData is Map
+            ? ((rawData['items'] ?? rawData['products'] ?? []) as List)
+            : []);
+
     final catalogMap = <String, Map<String, dynamic>>{};
     for (final p in products) {
       final m = Map<String, dynamic>.from(p as Map);
@@ -93,7 +100,12 @@ class OrderRemoteDataSource {
 
   Future<List<Map<String, dynamic>>> listMyOrders() async {
     final res = await dio.get('/api/v1/orders');
-    final list = (res.data as List?) ?? [];
+    final rawList = res.data;
+    final List<dynamic> list = rawList is List
+        ? rawList
+        : (rawList is Map
+            ? ((rawList['items'] ?? rawList['orders'] ?? []) as List)
+            : []);
     return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
