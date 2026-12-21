@@ -4,6 +4,8 @@ import '../models/admin_models.dart';
 import '../services/admin_api.dart';
 import 'dart:async';
 import 'staff_profile_drawer.dart';
+import 'package:flutter/services.dart';
+import '../../core/widgets/ru_phone_field.dart';
 
 class TeamTab extends StatefulWidget {
   final AdminApi api;
@@ -132,14 +134,9 @@ class TeamTabState extends State<TeamTab> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
+                RuPhoneField(
                   controller: phoneCtrl,
-                  readOnly: existing != null,
-                  decoration: InputDecoration(
-                    labelText: 'Телефон (например, 79991234567)',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
+                  enabled: existing == null,
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -220,6 +217,23 @@ class TeamTabState extends State<TeamTab> {
               onPressed: isSaving
                   ? null
                   : () async {
+                      final digits =
+                          phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
+                      final cleanPhone = digits.length == 10
+                          ? '7$digits'
+                          : (digits.length == 11 && digits.startsWith('8'))
+                              ? '7${digits.substring(1)}'
+                              : digits;
+
+                      if (cleanPhone.length != 11 ||
+                          !cleanPhone.startsWith('7')) {
+                        setDialogState(() {
+                          errorMessage =
+                              'Введите корректный номер телефона РФ (11 цифр, начиная с 7)';
+                        });
+                        return;
+                      }
+
                       setDialogState(() {
                         isSaving = true;
                         errorMessage = null;
