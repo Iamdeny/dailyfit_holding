@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/theme/wolt_colors.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
 import '../../../cart/presentation/pages/cart_page.dart';
+import '../../../orders/presentation/pages/order_tracking_page.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
 import '../../domain/models/food_item.dart';
 import '../bloc/catalog_bloc.dart';
@@ -27,14 +29,58 @@ class CatalogPage extends StatelessWidget {
     return BlocProvider<CatalogBloc>(
       create: (_) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
       child: Scaffold(
+        backgroundColor: WoltColors.background,
         appBar: AppBar(
-          title: const Text(
-            'DailyFood Menu',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          backgroundColor: WoltColors.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          title: Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: WoltColors.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'DailyFood',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Мирный',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: WoltColors.textSecondary,
+                ),
+              ),
+            ],
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.person_outline),
+              icon: const Icon(Icons.delivery_dining_outlined,
+                  color: WoltColors.primary),
+              tooltip: 'Активный заказ',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const OrderTrackingPage(),
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              icon:
+                  const Icon(Icons.person_outline, color: WoltColors.textMain),
+              tooltip: 'Профиль и заказы',
               onPressed: () {
                 Navigator.push(
                   context,
@@ -50,7 +96,8 @@ class CatalogPage extends StatelessWidget {
                   alignment: Alignment.center,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.shopping_bag_outlined),
+                      icon: const Icon(Icons.shopping_bag_outlined,
+                          color: WoltColors.textMain),
                       onPressed: () {
                         Navigator.push(
                           context,
@@ -62,12 +109,12 @@ class CatalogPage extends StatelessWidget {
                     ),
                     if (state.totalQuantity > 0)
                       Positioned(
-                        right: 8,
-                        top: 8,
+                        right: 6,
+                        top: 6,
                         child: Container(
                           padding: const EdgeInsets.all(4),
                           decoration: const BoxDecoration(
-                            color: Colors.orangeAccent,
+                            color: WoltColors.primary,
                             shape: BoxShape.circle,
                           ),
                           child: Text(
@@ -84,6 +131,7 @@ class CatalogPage extends StatelessWidget {
                 );
               },
             ),
+            const SizedBox(width: 4),
           ],
         ),
         body: BlocBuilder<CatalogBloc, CatalogState>(
@@ -96,7 +144,7 @@ class CatalogPage extends StatelessWidget {
               return Center(
                 child: Text(
                   'Ошибка загрузки меню: ${state.message}',
-                  style: const TextStyle(color: Colors.red),
+                  style: const TextStyle(color: WoltColors.statusOffText),
                 ),
               );
             }
@@ -180,15 +228,22 @@ class CatalogPage extends StatelessWidget {
       child: ChoiceChip(
         label: Text(title),
         selected: isSelected,
+        selectedColor: WoltColors.primary,
+        backgroundColor: WoltColors.surface,
+        labelStyle: TextStyle(
+          color: isSelected ? Colors.white : WoltColors.textMain,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: isSelected ? WoltColors.primary : WoltColors.border,
+          ),
+        ),
         onSelected: (selected) {
-          if (!selected) {
-            return;
-          }
-
+          if (!selected) return;
           if (title == 'Все') {
-            context.read<CatalogBloc>().add(
-                  LoadCatalogRequested(),
-                );
+            context.read<CatalogBloc>().add(LoadCatalogRequested());
           } else {
             context.read<CatalogBloc>().add(
                   FilterCatalogByCategoryRequested(title),
@@ -212,10 +267,10 @@ class _FoodCard extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
-
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,
+          backgroundColor: WoltColors.surface,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(24),
@@ -224,34 +279,33 @@ class _FoodCard extends StatelessWidget {
           builder: (_) => FoodDetailsSheet(item: item),
         );
       },
-      child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: WoltColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: WoltColors.border),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(12),
-                ),
-                child: Image.network(
-                  item.imageUrl,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      color: Colors.grey.shade200,
-                      child: const Icon(
-                        Icons.fastfood,
-                        size: 40,
-                        color: Colors.grey,
+              child: Image.network(
+                item.imageUrl,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return Container(
+                    color: WoltColors.primaryLight,
+                    child: const Center(
+                      child: Icon(
+                        Icons.shopping_basket_outlined,
+                        size: 38,
+                        color: WoltColors.primary,
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
             ),
             Padding(
@@ -271,9 +325,9 @@ class _FoodCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     item.description,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 11,
-                      color: Colors.grey.shade600,
+                      color: WoltColors.textSecondary,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -286,28 +340,26 @@ class _FoodCard extends StatelessWidget {
                         '${item.price.toInt()} ₽',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: Colors.orangeAccent,
+                          fontSize: 15,
+                          color: WoltColors.primary,
                         ),
                       ),
                       InkWell(
                         onTap: () {
                           HapticFeedback.mediumImpact();
-
-                          context.read<CartBloc>().add(
-                                AddFoodToCart(item),
-                              );
+                          context.read().add(AddFoodToCart(item));
                         },
+                        borderRadius: BorderRadius.circular(10),
                         child: Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: Colors.orangeAccent,
-                            borderRadius: BorderRadius.circular(8),
+                            color: WoltColors.primary,
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(
                             Icons.add,
                             color: Colors.white,
-                            size: 16,
+                            size: 18,
                           ),
                         ),
                       ),

@@ -1,14 +1,17 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../data/datasources/order_remote_data_source.dart';
 import '../../domain/models/order_model.dart';
 import 'order_event.dart';
 import 'order_state.dart';
 
 class OrderBloc extends Bloc<OrderEvent, OrderState> {
-  final Dio dio;
+  final OrderRemoteDataSource dataSource;
 
-  OrderBloc({required this.dio}) : super(OrderInitial()) {
+  OrderBloc({required Dio dio})
+      : dataSource = OrderRemoteDataSource(dio),
+        super(OrderInitial()) {
     on<CreateOrderRequested>(_onCreateOrder);
   }
 
@@ -18,35 +21,44 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
   ) async {
     emit(OrderLoading());
     try {
-      // Подстраховка на случай, если в каталоге ещё остались моковые ID ('1', '2') вместо UUID из БД
-      const fallbackRealProductId = 'df1343b5-701a-4743-bd97-3987b95b3da7';
-
-      final itemsPayload = event.items.map((item) {
-        final isUuid = item.foodItem.id.length >= 32;
+      final checkPayload = event.items.map((item) {
         return {
-          'product_id': isUuid ? item.foodItem.id : fallbackRealProductId,
+          'product_id': item.foodItem.id,
+          'product_name': item.foodItem.name,
           'quantity': item.quantity,
         };
       }).toList();
 
-      // Токен Authorization: Bearer ... теперь подставляется автоматически через ApiClient
-      final orderResponse = await dio.post(
-        '/api/v1/orders',
-        data: {
-          'latitude': event.latitude,
-          'longitude': event.longitude,
-          'delivery_address':
-              event.address.isNotEmpty ? event.address : 'Ваш адрес доставки',
-          'idempotency_key': 'mobile-${DateTime.now().millisecondsSinceEpoch}',
-          'items': itemsPayload,
-        },
+      final conflicts = await dataSource.validateCartStock(
+        latitude: event.latitude,
+        longitude: event.longitude,
+        cartItems: checkPayload,
       );
 
-      final createdOrderId = orderResponse.data['id']?.toString() ??
-          DateTime.now().millisecondsSinceEpoch.toString();
+      if (conflicts.isNotEmpty) {
+        emit(OrderStockConflict(conflicts));
+        return;
+      }
+
+      final itemsPayload = event.items.map((item) {
+        return {
+          'product_id': item.foodItem.id,
+          'quantity': item.quantity,
+        };
+      }).toList();
+
+      final createdOrderId = await dataSource.createOrder(
+        latitude: event.latitude,
+        longitude: event.longitude,
+        address: event.address,
+        deliveryComment: event.deliveryComment,
+        items: itemsPayload,
+      );
 
       final newOrder = OrderModel(
-        id: createdOrderId,
+        id: createdOrderId.isNotEmpty
+            ? createdOrderId
+            : DateTime.now().millisecondsSinceEpoch.toString(),
         items: event.items,
         totalAmount: event.totalAmount,
         address: event.address,

@@ -10,13 +10,14 @@ class CreateOrderRequested extends OrderEvent {
   final PaymentMethod paymentMethod;
   final double latitude;
   final double longitude;
+  final String deliveryComment;
 
-  CreateOrderRequested({
-    required this.items,
-    required this.totalAmount,
-    required this.address,
-    required this.paymentMethod,
-    required this.latitude,
-    required this.longitude,
-  });
+  CreateOrderRequested(
+      {required this.items,
+      required this.totalAmount,
+      required this.address,
+      required this.paymentMethod,
+      required this.latitude,
+      required this.longitude,
+      this.deliveryComment = ''});
 }
