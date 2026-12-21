@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
+import '../../core/widgets/ru_phone_field.dart';
 
 class CourierAuthScreen extends StatefulWidget {
   final Future<void> Function(String phone) onLogin;
@@ -45,8 +45,10 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
     return digits;
   }
 
-  Future<void> handleSubmit() async {
-    final cleanPhone = normalizePhone(phoneCtrl.text);
+  Future<void> handleSubmit({String? overridePhone}) async {
+    final cleanPhone =
+        overridePhone ?? RuPhoneField.extractDigits(phoneCtrl.text);
+
     if (cleanPhone.length != 11 || !cleanPhone.startsWith('7')) {
       setState(() {
         errorMessage = 'Введите корректный номер телефона РФ (11 цифр)';
@@ -299,25 +301,9 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
                           ),
                           const SizedBox(height: 14),
                         ],
-                        TextField(
+                        RuPhoneField(
                           controller: phoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(11),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'Номер телефона',
-                            prefixText: '+',
-                            hintText: '79990000007',
-                            prefixIcon: const Icon(Icons.phone_iphone),
-                            filled: true,
-                            fillColor: WoltColors.background,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
+                          filled: true,
                         ),
                         if (isRegisterMode) ...[
                           const SizedBox(height: 12),
@@ -395,8 +381,8 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
                             onPressed: isLoading
                                 ? null
                                 : () {
-                                    phoneCtrl.text = '70000000007';
-                                    handleSubmit();
+                                    phoneCtrl.text = '+7 (000) 000-00-07';
+                                    handleSubmit(overridePhone: '70000000007');
                                   },
                             child: const Text(
                               'Быстрый вход для теста (Семён Семёныч)',
