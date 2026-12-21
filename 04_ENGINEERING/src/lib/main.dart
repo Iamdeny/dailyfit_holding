@@ -30,9 +30,8 @@ class DailyFoodApp extends StatelessWidget {
         BlocProvider<CartBloc>.value(
           value: getIt<CartBloc>(),
         ),
-        BlocProvider<DarkStoreBloc>(
-          create: (_) =>
-              getIt<DarkStoreBloc>()..add(const ResolveDarkStoreRequested()),
+        BlocProvider<DarkStoreBloc>.value(
+          value: getIt<DarkStoreBloc>()..add(const ResolveDarkStoreRequested()),
         ),
       ],
       child: MaterialApp(

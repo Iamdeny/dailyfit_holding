@@ -102,13 +102,14 @@ Future<void> initDependencies() async {
     () => LocationService(),
   );
 
+  // ---------------------------------------------------------------------------
+  // Dark Store
+  // ---------------------------------------------------------------------------
   getIt.registerLazySingleton<DarkStoreRepository>(
-    () => DarkStoreRepository(
-      baseUrl: 'http://127.0.0.1:8080',
-    ),
+    () => DarkStoreRepository(baseUrl: 'http://127.0.0.1:8080'),
   );
 
-  getIt.registerFactory<DarkStoreBloc>(
+  getIt.registerLazySingleton<DarkStoreBloc>(
     () => DarkStoreBloc(
       locationService: getIt<LocationService>(),
       repository: getIt<DarkStoreRepository>(),

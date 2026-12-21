@@ -37,4 +37,30 @@ class SavedAddress {
     if (courierNote.trim().isNotEmpty) parts.add(courierNote.trim());
     return parts.join(', ');
   }
+
+  Map<String, dynamic> toJson () => {
+  'id': id,
+  'label': label,
+  'streetHouse': streetHouse,
+  'apartment': apartment,
+  'entrance': entrance,
+  'floor': floor,
+  'intercom': intercom,
+  'courierNote': courierNote,
+  'latitude': latitude,
+  'longitude': longitude,
+  };
+
+  factory SavedAddress.fromJson(Map<String, dynamic>json) => SavedAddress(
+  id: json['id']?.toString() ?? '',
+  label: json['label']?.toString() ?? 'Дом',
+  streetHouse: json['streetHouse']?.toString() ?? '',
+  apartment: json['apartment']?.toString () ?? '',
+  entrance: json['entrance']?.toString() ?? '',
+  floor: json['floor']?.toString() ?? '',
+  intercom: json['intercom']?.toString() ?? '',
+  courierNote: json['courierNote']?.toString() ?? '',
+  latitude: (json['latitude'] as num?)?.toDouble() ?? 62.5477,
+  longitude: (json['longitude'] as num?)?.toDouble() ?? 113.9809,
+ );
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'package:yandex_mapkit/yandex_mapkit.dart';
 
@@ -8,6 +10,8 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/wolt_colors.dart';
 import '../../../dark_store/domain/models/saved_address.dart';
+import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
+import '../../../dark_store/presentation/bloc/dark_store_event.dart';
 
 class AddressMapPickerPage extends StatefulWidget {
   final SavedAddress? initial;
@@ -59,7 +63,6 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
   void dispose() {
     _debounce?.cancel();
     _searchDebounce?.cancel();
-    _mapController?.dispose();
     _streetCtrl.dispose();
     _aptCtrl.dispose();
     _entranceCtrl.dispose();
@@ -274,7 +277,15 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
       longitude: _center.longitude,
     );
 
-    Navigator.pop(context, saved);
+    debugPrint('MAP_PICKER: нажата кнопка -> ${saved.address}');
+    try {
+      context.read<DarkStoreBloc>().add(AddSavedAddressRequested(saved));
+      debugPrint('MAP_PICKER: событие успешно отправлено в DarkStoreBloc');
+    } catch (e) {
+      debugPrint('MAP_PICKER ERROR: не найден DarkStoreBloc -> $e');
+    }
+
+    Navigator.pop(context);
   }
 
   @override
@@ -482,6 +493,10 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                         Expanded(
                           child: TextField(
                             controller: _aptCtrl,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly
+                            ],
                             decoration: _fieldStyle('Кв. / офис'),
                           ),
                         ),
@@ -490,6 +505,9 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                           child: TextField(
                             controller: _entranceCtrl,
                             keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly
+                            ],
                             decoration: _fieldStyle('Подъезд'),
                           ),
                         ),
@@ -502,6 +520,9 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                           child: TextField(
                             controller: _floorCtrl,
                             keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly
+                            ],
                             decoration: _fieldStyle('Этаж'),
                           ),
                         ),

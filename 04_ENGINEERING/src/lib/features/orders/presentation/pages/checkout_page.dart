@@ -14,6 +14,7 @@ import '../bloc/order_bloc.dart';
 import '../bloc/order_event.dart';
 import '../bloc/order_state.dart';
 import 'order_tracking_page.dart';
+import 'package:flutter/services.dart';
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
@@ -244,6 +245,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                 Expanded(
                                   child: TextField(
                                     controller: _aptController,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly
+                                    ],
                                     decoration: _cellDecoration('Кв./офис'),
                                   ),
                                 ),
@@ -252,6 +257,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   child: TextField(
                                     controller: _entranceController,
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly
+                                    ],
                                     decoration: _cellDecoration('Подъезд'),
                                   ),
                                 ),
@@ -260,6 +268,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   child: TextField(
                                     controller: _floorController,
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly
+                                    ],
                                     decoration: _cellDecoration('Этаж'),
                                   ),
                                 ),

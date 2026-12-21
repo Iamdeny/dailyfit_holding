@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import '../../../../core/di/injection.dart';
-import '../../../../core/services/location_service.dart';
 
 import '../../../../core/theme/wolt_colors.dart';
 import '../../../dark_store/domain/models/saved_address.dart';
@@ -19,6 +15,7 @@ class SmartHeader extends StatelessWidget {
 
   String _getGreeting() {
     final hour = DateTime.now().hour;
+    if (hour < 6) return 'Доброй ночи';
     if (hour < 12) return 'Доброе утро';
     if (hour < 18) return 'Добрый день';
     return 'Добрый вечер';
@@ -32,6 +29,7 @@ class SmartHeader extends StatelessWidget {
 
   void _openAddressesSheet(BuildContext context) {
     final bloc = context.read<DarkStoreBloc>();
+
     showModalBottomSheet(
       context: context,
       backgroundColor: WoltColors.surface,
@@ -43,9 +41,12 @@ class SmartHeader extends StatelessWidget {
         builder: (_, state) {
           final addresses = state is DarkStoreLoaded
               ? state.savedAddresses
-              : const <SavedAddress>[];
-          final activeId =
-              state is DarkStoreLoaded ? state.activeAddress?.id : null;
+              : (state is DarkStoreError
+                  ? state.savedAddresses
+                  : const <SavedAddress>[]);
+          final activeId = state is DarkStoreLoaded
+              ? state.activeAddress?.id
+              : (state is DarkStoreError ? state.activeAddress?.id : null);
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -137,19 +138,17 @@ class SmartHeader extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    onPressed: () async {
+                    onPressed: () {
                       Navigator.pop(ctx);
-                      final result = await Navigator.push<SavedAddress>(
+                      Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const AddressMapPickerPage(),
+                          builder: (_) => BlocProvider.value(
+                            value: bloc,
+                            child: const AddressMapPickerPage(),
+                          ),
                         ),
                       );
-                      if (result != null && context.mounted) {
-                        context
-                            .read<DarkStoreBloc>()
-                            .add(AddSavedAddressRequested(result));
-                      }
                     },
                     icon: const Icon(Icons.add),
                     label: const Text(
@@ -169,40 +168,42 @@ class SmartHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return BlocBuilder<DarkStoreBloc, DarkStoreState>(
+      builder: (context, state) {
+        final SavedAddress? activeAddr = state is DarkStoreLoaded
+            ? state.activeAddress
+            : (state is DarkStoreError ? state.activeAddress : null);
+        final bool allStoresClosed = state is DarkStoreError;
+
+        String addressText = 'Определение адреса...';
+        if (activeAddr != null) {
+          addressText = '${activeAddr.label} • ${activeAddr.address}';
+        } else if (state is DarkStoreLoaded) {
+          addressText = '${state.darkStore.name} • Выберите адрес';
+        } else if (state is DarkStoreError) {
+          addressText = 'Укажите адрес доставки';
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _getGreeting(),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: WoltColors.textSecondary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  BlocBuilder<DarkStoreBloc, DarkStoreState>(
-                    builder: (context, state) {
-                      String addressText = 'Определение адреса...';
-                      if (state is DarkStoreLoaded) {
-                        if (state.activeAddress != null) {
-                          addressText =
-                              '${state.activeAddress!.label} • ${state.activeAddress!.address}';
-                        } else {
-                          addressText =
-                              '${state.darkStore.name} • Выберите адрес';
-                        }
-                      } else if (state is DarkStoreError) {
-                        addressText = 'Укажите адрес доставки';
-                      }
-                      return InkWell(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _getGreeting(),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: WoltColors.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      InkWell(
                         borderRadius: BorderRadius.circular(8),
                         onTap: () => _openAddressesSheet(context),
                         child: Row(
@@ -226,49 +227,112 @@ class SmartHeader extends StatelessWidget {
                                 size: 18, color: WoltColors.textSecondary),
                           ],
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const OrderTrackingPage()),
-                );
-              },
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: WoltColors.primaryLight,
-                  borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const OrderTrackingPage()),
+                    );
+                  },
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: allStoresClosed
+                          ? const Color(0xFFFFF4E5)
+                          : WoltColors.primaryLight,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          allStoresClosed ? Icons.nightlight_round : Icons.bolt,
+                          size: 16,
+                          color: allStoresClosed
+                              ? const Color(0xFFB76E00)
+                              : WoltColors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          allStoresClosed ? 'С 08:00' : '~15 мин',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: allStoresClosed
+                                ? const Color(0xFFB76E00)
+                                : WoltColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (allStoresClosed) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F6FA),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: WoltColors.border),
+                ),
+                child: Row(
                   children: [
-                    Icon(Icons.bolt, size: 16, color: WoltColors.primary),
-                    SizedBox(width: 4),
-                    Text(
-                      '~15 мин',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: WoltColors.primaryLight,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.nights_stay_outlined,
                         color: WoltColors.primary,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Сейчас все дарксторы закрыты',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: WoltColors.textMain,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Дневной склад откроется в 08:00. Ночной даркстор 24/7 — скоро в г. Мирный!',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: WoltColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
+            const SizedBox(height: 16),
           ],
-        ),
-        const SizedBox(height: 16),
-      ],
+        );
+      },
     );
   }
 }

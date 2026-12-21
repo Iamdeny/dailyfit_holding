@@ -27,6 +27,12 @@ class DarkStoreLoaded extends DarkStoreState {
 
 class DarkStoreError extends DarkStoreState {
   final String message;
+  final List<SavedAddress> savedAddresses;
+  final SavedAddress? activeAddress;
 
-  const DarkStoreError(this.message);
+  const DarkStoreError(
+    this.message, {
+    this.savedAddresses = const [],
+    this.activeAddress,
+  });
 }
