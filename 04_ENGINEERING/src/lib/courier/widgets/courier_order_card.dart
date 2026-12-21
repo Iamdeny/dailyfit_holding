@@ -61,12 +61,11 @@ class CourierOrderCard extends StatelessWidget {
               Text(
                 order.shortNumber,
                 style:
-                    const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: isReady
                       ? WoltColors.statusReadyBg
@@ -76,7 +75,7 @@ class CourierOrderCard extends StatelessWidget {
                 child: Text(
                   statusLabel,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: isReady
                         ? WoltColors.statusReadyText
