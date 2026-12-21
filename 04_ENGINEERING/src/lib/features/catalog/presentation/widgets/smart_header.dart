@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../../../../core/di/injection.dart';
+import '../../../../core/services/location_service.dart';
 
 import '../../../../core/theme/wolt_colors.dart';
 import '../../../dark_store/domain/models/saved_address.dart';
@@ -8,6 +12,7 @@ import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../../dark_store/presentation/bloc/dark_store_event.dart';
 import '../../../dark_store/presentation/bloc/dark_store_state.dart';
 import '../../../orders/presentation/pages/order_tracking_page.dart';
+import '../pages/address_map_picker_page.dart';
 
 class SmartHeader extends StatelessWidget {
   const SmartHeader({super.key});
@@ -23,163 +28,6 @@ class SmartHeader extends StatelessWidget {
     if (label == 'Дом') return Icons.home_outlined;
     if (label == 'Работа') return Icons.work_outline;
     return Icons.location_on_outlined;
-  }
-
-  void _openAddAddressForm(BuildContext parentContext) {
-    final addrCtrl = TextEditingController();
-    final commentCtrl = TextEditingController();
-    String selectedLabel = 'Дом';
-
-    final presets = [
-      'г. Мирный, ул. Тихонова, 7',
-      'г. Мирный, Ленинградский пр-т, 15',
-      'г. Мирный, ул. Советская, 12',
-      'г. Мирный, ул. Ойунского, 4',
-    ];
-
-    showModalBottomSheet(
-      context: parentContext,
-      isScrollControlled: true,
-      backgroundColor: WoltColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: WoltColors.border,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              const Text(
-                'Новый адрес доставки',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: ['Дом', 'Работа', 'Другое'].map((lbl) {
-                  final active = selectedLabel == lbl;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      avatar: Icon(
-                        _iconForLabel(lbl),
-                        size: 16,
-                        color: active ? Colors.white : WoltColors.textMain,
-                      ),
-                      label: Text(lbl),
-                      selected: active,
-                      selectedColor: WoltColors.primary,
-                      backgroundColor: WoltColors.background,
-                      labelStyle: TextStyle(
-                        color: active ? Colors.white : WoltColors.textMain,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      onSelected: (_) =>
-                          setSheetState(() => selectedLabel = lbl),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: addrCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Улица, дом, квартира',
-                  hintText: 'Например: г. Мирный, ул. Тихонова, 7',
-                  prefixIcon: const Icon(Icons.location_on_outlined),
-                  filled: true,
-                  fillColor: WoltColors.background,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: presets
-                    .map(
-                      (p) => ActionChip(
-                        backgroundColor: WoltColors.background,
-                        label: Text(
-                          p.replaceFirst('г. Мирный, ', ''),
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        onPressed: () => addrCtrl.text = p,
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: commentCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Подъезд, этаж, домофон',
-                  hintText: 'Например: 2 подъезд, 4 этаж, код 42К',
-                  prefixIcon: const Icon(Icons.door_front_door_outlined),
-                  filled: true,
-                  fillColor: WoltColors.background,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: WoltColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: () {
-                    final text = addrCtrl.text.trim();
-                    if (text.isEmpty) return;
-                    final item = SavedAddress(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
-                      label: selectedLabel,
-                      address: text,
-                      comment: commentCtrl.text.trim(),
-                    );
-                    parentContext
-                        .read<DarkStoreBloc>()
-                        .add(AddSavedAddressRequested(item));
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text(
-                    'Сохранить адрес',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _openAddressesSheet(BuildContext context) {
@@ -289,9 +137,19 @@ class SmartHeader extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    onPressed: () {
+                    onPressed: () async {
                       Navigator.pop(ctx);
-                      _openAddAddressForm(context);
+                      final result = await Navigator.push<SavedAddress>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AddressMapPickerPage(),
+                        ),
+                      );
+                      if (result != null && context.mounted) {
+                        context
+                            .read<DarkStoreBloc>()
+                            .add(AddSavedAddressRequested(result));
+                      }
                     },
                     icon: const Icon(Icons.add),
                     label: const Text(

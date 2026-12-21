@@ -23,34 +23,87 @@ class CheckoutPage extends StatefulWidget {
 }
 
 class _CheckoutPageState extends State<CheckoutPage> {
-  final _addressController = TextEditingController();
-  final _commentController = TextEditingController();
+  final _streetController = TextEditingController();
+  final _aptController = TextEditingController();
+  final _entranceController = TextEditingController();
+  final _floorController = TextEditingController();
+  final _intercomController = TextEditingController();
+  final _noteController = TextEditingController();
+
   PaymentMethod _selectedPayment = PaymentMethod.sbp;
   bool _isResolvingLocation = false;
+  double? _savedLat;
+  double? _savedLon;
 
   @override
   void initState() {
     super.initState();
     final dsState = context.read<DarkStoreBloc>().state;
     if (dsState is DarkStoreLoaded && dsState.activeAddress != null) {
-      _addressController.text = dsState.activeAddress!.address;
-      _commentController.text = dsState.activeAddress!.comment;
+      final a = dsState.activeAddress!;
+      _streetController.text = a.streetHouse;
+      _aptController.text = a.apartment;
+      _entranceController.text = a.entrance;
+      _floorController.text = a.floor;
+      _intercomController.text = a.intercom;
+      _noteController.text = a.courierNote;
+      _savedLat = a.latitude;
+      _savedLon = a.longitude;
     }
   }
 
   @override
   void dispose() {
-    _addressController.dispose();
-    _commentController.dispose();
+    _streetController.dispose();
+    _aptController.dispose();
+    _entranceController.dispose();
+    _floorController.dispose();
+    _intercomController.dispose();
+    _noteController.dispose();
     super.dispose();
   }
+
+  String _composeAddress() {
+    final street = _streetController.text.trim();
+    final apt = _aptController.text.trim();
+    if (apt.isEmpty) return street;
+    return '$street, кв. $apt';
+  }
+
+  String _composeComment() {
+    final parts = <String>[];
+    if (_entranceController.text.trim().isNotEmpty) {
+      parts.add('${_entranceController.text.trim()} подъезд');
+    }
+    if (_floorController.text.trim().isNotEmpty) {
+      parts.add('${_floorController.text.trim()} этаж');
+    }
+    if (_intercomController.text.trim().isNotEmpty) {
+      parts.add('домофон ${_intercomController.text.trim()}');
+    }
+    if (_noteController.text.trim().isNotEmpty) {
+      parts.add(_noteController.text.trim());
+    }
+    return parts.join(', ');
+  }
+
+  InputDecoration _cellDecoration(String label) => InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: WoltColors.background,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+      );
 
   Future<void> _submitOrder(
     BuildContext context,
     CartState cartState,
   ) async {
-    final address = _addressController.text.trim();
-    if (address.isEmpty) {
+    if (_streetController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Укажите улицу и номер дома'),
@@ -65,18 +118,17 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
     final orderBloc = context.read<OrderBloc>();
 
-    // Резервные координаты г. Мирный на случай, если GPS в помещении/браузере недоступен
-    double lat = 62.5477;
-    double lon = 113.9809;
+    double lat = _savedLat ?? 62.5477;
+    double lon = _savedLon ?? 113.9809;
 
-    try {
-      final position = await getIt<LocationService>()
-          .getCurrentPosition()
-          .timeout(const Duration(seconds: 4));
-      lat = position.latitude;
-      lon = position.longitude;
-    } catch (_) {
-      // Используем координаты Мирного по умолчанию
+    if (_savedLat == null || _savedLon == null) {
+      try {
+        final position = await getIt<LocationService>()
+            .getCurrentPosition()
+            .timeout(const Duration(seconds: 4));
+        lat = position.latitude;
+        lon = position.longitude;
+      } catch (_) {}
     }
 
     if (!mounted) return;
@@ -88,8 +140,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
       CreateOrderRequested(
         items: cartState.items,
         totalAmount: cartState.totalAmount,
-        address: address,
-        deliveryComment: _commentController.text.trim(),
+        address: _composeAddress(),
+        deliveryComment: _composeComment(),
         paymentMethod: _selectedPayment,
         latitude: lat,
         longitude: lon,
@@ -171,9 +223,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             ),
                             const SizedBox(height: 12),
                             TextField(
-                              controller: _addressController,
+                              controller: _streetController,
                               decoration: InputDecoration(
-                                labelText: 'Улица, дом, квартира',
+                                labelText: 'Улица и номер дома',
                                 hintText:
                                     'Например: г. Мирный, ул. Тихонова, 7',
                                 prefixIcon:
@@ -186,15 +238,49 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _aptController,
+                                    decoration: _cellDecoration('Кв./офис'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _entranceController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: _cellDecoration('Подъезд'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _floorController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: _cellDecoration('Этаж'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _intercomController,
+                                    decoration: _cellDecoration('Домофон'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
                             TextField(
-                              controller: _commentController,
+                              controller: _noteController,
                               decoration: InputDecoration(
-                                labelText: 'Подъезд, этаж, домофон',
-                                hintText:
-                                    'Например: 2 подъезд, 4 этаж, код 42К',
-                                prefixIcon:
-                                    const Icon(Icons.door_front_door_outlined),
+                                labelText: 'Комментарий курьеру',
+                                hintText: 'Например: оставить у двери',
+                                prefixIcon: const Icon(
+                                    Icons.chat_bubble_outline,
+                                    size: 18),
                                 filled: true,
                                 fillColor: WoltColors.background,
                                 border: OutlineInputBorder(
@@ -225,7 +311,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            RadioGroup<PaymentMethod>(
+                            RadioGroup(
                               groupValue: _selectedPayment,
                               onChanged: (PaymentMethod? value) {
                                 if (value != null) {
@@ -236,7 +322,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               },
                               child: const Column(
                                 children: [
-                                  RadioListTile<PaymentMethod>(
+                                  RadioListTile(
                                     contentPadding: EdgeInsets.zero,
                                     activeColor: WoltColors.primary,
                                     title: Text(
@@ -244,7 +330,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                     ),
                                     value: PaymentMethod.sbp,
                                   ),
-                                  RadioListTile<PaymentMethod>(
+                                  RadioListTile(
                                     contentPadding: EdgeInsets.zero,
                                     activeColor: WoltColors.primary,
                                     title: Text(
@@ -252,7 +338,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                     ),
                                     value: PaymentMethod.card,
                                   ),
-                                  RadioListTile<PaymentMethod>(
+                                  RadioListTile(
                                     contentPadding: EdgeInsets.zero,
                                     activeColor: WoltColors.primary,
                                     title: Text(
