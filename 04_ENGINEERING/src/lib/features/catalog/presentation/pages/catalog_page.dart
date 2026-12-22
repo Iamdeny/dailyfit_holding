@@ -324,13 +324,6 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                           final res = Responsive(context);
                           final pad = res.padding(16.0);
 
-                          final categories = <String>{'Все'};
-                          for (final item in state.items) {
-                            if (item.category.trim().isNotEmpty) {
-                              categories.add(item.category.trim());
-                            }
-                          }
-
                           final filteredItems = state.items.where((item) {
                             return _selectedCat == 'Все' ||
                                 item.category.trim() == _selectedCat;
@@ -413,14 +406,25 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: _StickyCategoriesDelegate(
-                                    categories: categories.toList(),
-                                    selectedCategory: _selectedCat,
-                                    horizontalPadding: pad,
-                                    onSelect: (cat) =>
-                                        setState(() => _selectedCat = cat),
+                                SliverPadding(
+                                  padding: EdgeInsets.fromLTRB(pad, 4, pad, 10),
+                                  sliver: SliverToBoxAdapter(
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          _selectedCat == 'Все'
+                                              ? 'Весь ассортимент'
+                                              : _selectedCat,
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold,
+                                            color: WoltColors.textMain,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 if (filteredItems.isEmpty)
@@ -613,72 +617,5 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
         ),
       ),
     );
-  }
-}
-
-class _StickyCategoriesDelegate extends SliverPersistentHeaderDelegate {
-  final List categories;
-  final String selectedCategory;
-  final double horizontalPadding;
-  final ValueChanged onSelect;
-  const _StickyCategoriesDelegate({
-    required this.categories,
-    required this.selectedCategory,
-    required this.horizontalPadding,
-    required this.onSelect,
-  });
-  @override
-  double get minExtent => 56;
-  @override
-  double get maxExtent => 56;
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return Container(
-      color: WoltColors.background,
-      padding: EdgeInsets.symmetric(
-        horizontal: horizontalPadding,
-        vertical: 8,
-      ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: categories.map((title) {
-          final isSelected = selectedCategory == title;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: ChoiceChip(
-              label: Text(title),
-              selected: isSelected,
-              selectedColor: WoltColors.primary,
-              backgroundColor: WoltColors.surface,
-              labelStyle: TextStyle(
-                color: isSelected ? Colors.white : WoltColors.textMain,
-                fontWeight: FontWeight.w600,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(
-                  color: isSelected ? WoltColors.primary : WoltColors.border,
-                ),
-              ),
-              onSelected: (selected) {
-                if (!selected) return;
-                HapticFeedback.selectionClick();
-                onSelect(title);
-              },
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _StickyCategoriesDelegate oldDelegate) {
-    return oldDelegate.selectedCategory != selectedCategory ||
-        oldDelegate.categories.length != categories.length;
   }
 }
