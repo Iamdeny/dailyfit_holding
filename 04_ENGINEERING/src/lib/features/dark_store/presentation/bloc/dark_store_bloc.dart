@@ -185,7 +185,9 @@ class DarkStoreBloc extends Bloc<DarkStoreEvent, DarkStoreState> {
     ResolveDarkStoreRequested event,
     Emitter<DarkStoreState> emit,
   ) async {
-    emit(const DarkStoreLoading());
+    if (state is! DarkStoreLoaded) {
+      emit(const DarkStoreLoading());
+    }
 
     final (savedList, activeAddr) = await _restore();
 

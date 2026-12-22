@@ -77,9 +77,10 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
 
     try {
       final items = await loadCatalog();
-      debugPrint(
-        '[LIVE_STOCK] Обновлено ${items.length} товаров. Первый: ${items.isNotEmpty ? "${items.first.name}=${items.first.availableQuantity}" : "пусто"}',
-      );
+      final stockSummary =
+          items.map((e) => '${e.name}=${e.availableQuantity}').join(', ');
+      debugPrint('[LIVE_STOCK] ($stockSummary)');
+
       emit(
         CatalogLoaded(
           items: items,
