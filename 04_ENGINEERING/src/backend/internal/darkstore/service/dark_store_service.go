@@ -8,6 +8,7 @@ import (
 
 type Repository interface {
 	FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error)
+	FindNearestAny(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error)
 	ListAll(ctx context.Context) ([]*domain.DarkStore, error)
 	Create(ctx context.Context, req domain.CreateDarkStoreRequest) (*domain.DarkStore, error)
 	Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error)
@@ -23,6 +24,10 @@ func NewService(repository Repository) *DarkStoreService {
 
 func (s *DarkStoreService) FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
 	return s.repository.FindNearest(ctx, latitude, longitude)
+}
+
+func (s *DarkStoreService) FindNearestAny(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
+	return s.repository.FindNearestAny(ctx, latitude, longitude)
 }
 
 func (s *DarkStoreService) ListAll(ctx context.Context) ([]*domain.DarkStore, error) {

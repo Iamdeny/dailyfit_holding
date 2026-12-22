@@ -81,6 +81,54 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 	return &store, nil
 }
 
+func (r *PostgresRepository) FindNearestAny(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
+	const query = `
+		WITH user_point AS (
+			SELECT ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography AS point
+		)
+		SELECT
+			ds.id,
+			ds.name,
+			ds.address,
+			ST_Y(ds.location::geometry) AS latitude,
+			ST_X(ds.location::geometry) AS longitude,
+			ST_Distance(ds.location, up.point) AS distance_meters,
+			ds.delivery_radius_m,
+			ds.is_active,
+			ds.open_time,
+			ds.close_time,
+			ds.free_delivery_threshold
+		FROM dark_stores ds
+		CROSS JOIN user_point up
+		WHERE ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
+		ORDER BY ds.is_active DESC, ds.location <-> up.point
+		LIMIT 1;
+	`
+
+	var store domain.DarkStore
+	err := r.db.QueryRow(ctx, query, latitude, longitude).Scan(
+		&store.ID,
+		&store.Name,
+		&store.Address,
+		&store.Latitude,
+		&store.Longitude,
+		&store.DistanceMeters,
+		&store.DeliveryRadiusM,
+		&store.IsActive,
+		&store.OpenTime,
+		&store.CloseTime,
+		&store.FreeDeliveryThreshold,
+	)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &store, nil
+}
+
+
 func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, error) {
 	const query = `
 		SELECT

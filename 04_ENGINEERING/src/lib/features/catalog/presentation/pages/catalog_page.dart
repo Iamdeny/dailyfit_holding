@@ -166,10 +166,111 @@ class _CatalogPageState extends State<CatalogPage> {
                 }
 
                 if (state is CatalogError) {
-                  return Center(
-                    child: Text(
-                      'Ошибка загрузки меню: ${state.message}',
-                      style: const TextStyle(color: WoltColors.statusOffText),
+                  final raw = state.message;
+                  String title = 'Даркстор временно недоступен';
+                  String subtitle =
+                      'Сейчас мы не можем принять заказ по этому адресу. Попробуйте обновить страницу позже.';
+                  IconData icon = Icons.nightlight_round;
+
+                  if (raw.contains('паузе')) {
+                    title = 'Приём заказов временно на паузе';
+                    subtitle =
+                        'Склад временно приостановил приём заказов из-за высокой нагрузки. Попробуйте через несколько минут.';
+                    icon = Icons.pause_circle_outline;
+                  } else if (raw.contains('адресу недоступна')) {
+                    title = 'Адрес вне зоны доставки';
+                    subtitle =
+                        'К сожалению, этот адрес пока за пределами радиуса доставки наших дарксторов.';
+                    icon = Icons.location_off_outlined;
+                  } else if (raw.contains('закрыт')) {
+                    title = 'Даркстор сейчас закрыт';
+                    subtitle =
+                        'Мы отдыхаем и вернёмся к работе по расписанию. Вы можете проверить режим работы в шапке выше или обновить позже.';
+                    icon = Icons.schedule;
+                  }
+
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      context.read<CatalogBloc>().add(LoadCatalogRequested());
+                      context
+                          .read<DarkStoreBloc>()
+                          .add(const ResolveDarkStoreRequested());
+                    },
+                    child: ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        const SmartHeader(),
+                        const SizedBox(height: 24),
+                        Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: WoltColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: WoltColors.border),
+                          ),
+                          child: Column(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: const BoxDecoration(
+                                  color: WoltColors.primaryLight,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(icon,
+                                    size: 42, color: WoltColors.primary),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.bold,
+                                  color: WoltColors.textMain,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                subtitle,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  height: 1.4,
+                                  color: WoltColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 48,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: WoltColors.primary,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    context
+                                        .read<CatalogBloc>()
+                                        .add(LoadCatalogRequested());
+                                    context
+                                        .read<DarkStoreBloc>()
+                                        .add(const ResolveDarkStoreRequested());
+                                  },
+                                  icon: const Icon(Icons.refresh, size: 20),
+                                  label: const Text(
+                                    'Проверить снова',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 }

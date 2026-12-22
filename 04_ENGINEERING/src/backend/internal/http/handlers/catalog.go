@@ -58,10 +58,33 @@ func (h *CatalogHandler) GetProducts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to resolve dark store", http.StatusInternalServerError)
 		return
 	}
-	if darkStore == nil {
-		http.Error(w, "delivery unavailable", http.StatusNotFound)
+		if darkStore == nil {
+		anyStore, _ := h.darkStoreService.FindNearestAny(r.Context(), latitude, longitude)
+		if anyStore == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{
+				"error":  "delivery unavailable",
+				"reason": "out_of_zone",
+			})
+			return
+		}
+		if !anyStore.IsActive {
+			writeJSON(w, http.StatusNotFound, map[string]any{
+				"error":      "delivery unavailable",
+				"reason":     "paused",
+				"store_name": anyStore.Name,
+			})
+			return
+		}
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error":      "delivery unavailable",
+			"reason":     "closed",
+			"store_name": anyStore.Name,
+			"open_time":  anyStore.OpenTime,
+			"close_time": anyStore.CloseTime,
+		})
 		return
 	}
+
 
 	products, err := h.catalogService.GetProducts(r.Context(), darkStore.ID, category)
 	if err != nil {

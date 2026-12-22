@@ -59,7 +59,29 @@ func (h *DarkStoreHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if store == nil {
-		writeError(w, http.StatusNotFound, "delivery unavailable")
+		anyStore, _ := h.service.FindNearestAny(r.Context(), latitude, longitude)
+		if anyStore == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{
+				"error":  "delivery unavailable",
+				"reason": "out_of_zone",
+			})
+			return
+		}
+		if !anyStore.IsActive {
+			writeJSON(w, http.StatusNotFound, map[string]any{
+				"error":      "delivery unavailable",
+				"reason":     "paused",
+				"store_name": anyStore.Name,
+			})
+			return
+		}
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error":      "delivery unavailable",
+			"reason":     "closed",
+			"store_name": anyStore.Name,
+			"open_time":  anyStore.OpenTime,
+			"close_time": anyStore.CloseTime,
+		})
 		return
 	}
 
