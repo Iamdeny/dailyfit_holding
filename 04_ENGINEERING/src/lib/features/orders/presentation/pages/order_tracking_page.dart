@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/wolt_colors.dart';
@@ -101,8 +102,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
       builder: (ctx) => AlertDialog(
         backgroundColor: WoltColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Отменить заказ?',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Отменить заказ?',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         content: const Text(
           'Заказ ещё не передан курьеру, поэтому его можно отменить бесплатно.',
         ),
@@ -164,12 +167,12 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
       case 'confirmed':
         return 'Заказ принят даркстором';
       case 'assembling':
-        return 'Сборщик бережно собирает пакет';
+        return 'Собираем ваш пакет';
       case 'ready':
       case 'courier_assigned':
-        return 'Пакет собран, передаём курьеру';
+        return 'Пакет собран, ждём курьера';
       case 'delivering':
-        return 'Курьер уже везёт ваш заказ';
+        return 'Курьер уже везёт заказ';
       case 'delivered':
         return 'Заказ успешно доставлен!';
       case 'cancelled':
@@ -179,19 +182,39 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     }
   }
 
-  String _etaText(String status) {
+  String _etaBadge(String status) {
     switch (status) {
       case 'delivered':
-        return 'Приятного аппетита!';
+        return 'Готово';
+      case 'cancelled':
+        return 'Отмена';
+      case 'delivering':
+        return '~7 мин';
+      case 'ready':
+      case 'courier_assigned':
+        return '~11 мин';
+      case 'assembling':
+        return '~14 мин';
+      default:
+        return '~18 мин';
+    }
+  }
+
+  String _etaSubtext(String status) {
+    switch (status) {
+      case 'delivered':
+        return 'Спасибо, что выбираете DailyFood!';
       case 'cancelled':
         return 'Средства и резерв товаров возвращены';
       case 'delivering':
-        return 'Будем у вашей двери через ~7–10 мин';
+        return 'Курьер уже в пути к вашему подъезду';
       case 'ready':
       case 'courier_assigned':
-        return 'Ориентировочное время доставки ~12 мин';
+        return 'Пакет опломбирован и передаётся курьеру';
+      case 'assembling':
+        return 'Проверяем сроки годности и упаковку';
       default:
-        return 'Доставим за 15–20 минут';
+        return 'Передаём список товаров на сборку';
     }
   }
 
@@ -226,7 +249,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: WoltColors.primary),
-            onPressed: () => _loadOrderData(),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              _loadOrderData();
+            },
           ),
         ],
       ),
@@ -234,9 +260,63 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: WoltColors.textSecondary),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: const BoxDecoration(
+                            color: WoltColors.primaryLight,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.delivery_dining_outlined,
+                            size: 52,
+                            color: WoltColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: WoltColors.textMain,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Оформите заказ в каталоге — здесь появится карта и пошаговый прогресс доставки',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: WoltColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: WoltColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text(
+                            'Перейти в каталог',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : RefreshIndicator(
@@ -244,6 +324,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      // Главная карточка статуса Wolt с живым таймером ETA
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
@@ -251,64 +332,110 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             colors: isCancelled
                                 ? [
                                     WoltColors.statusOffText,
-                                    const Color(0xFF991B1B)
+                                    const Color(0xFF991B1B),
                                   ]
                                 : isDelivered
                                     ? [
                                         WoltColors.statusReadyText,
-                                        const Color(0xFF0F6B3D)
+                                        const Color(0xFF0F6B3D),
                                       ]
                                     : [
                                         WoltColors.primary,
-                                        const Color(0xFF007BB5)
+                                        const Color(0xFF007BB5),
                                       ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           borderRadius: BorderRadius.circular(22),
                         ),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                isCancelled
-                                    ? Icons.cancel_outlined
-                                    : isDelivered
-                                        ? Icons.check_circle_outline
-                                        : Icons.delivery_dining,
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    isCancelled
+                                        ? Icons.cancel_outlined
+                                        : isDelivered
+                                            ? Icons.check_circle_outline
+                                            : Icons.delivery_dining_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
+                                const Spacer(),
+                                // Крупный бейдж оставшегося времени (как в Wolt)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    _etaBadge(status),
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: isCancelled
+                                          ? WoltColors.statusOffText
+                                          : (isDelivered
+                                              ? WoltColors.statusReadyText
+                                              : WoltColors.primary),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              _headline(status),
+                              style: const TextStyle(
                                 color: Colors.white,
-                                size: 30,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _headline(status),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _etaText(status),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
+                            const SizedBox(height: 4),
+                            Text(
+                              _etaSubtext(status),
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
                               ),
                             ),
+                            if (!isCancelled) ...[
+                              const SizedBox(height: 16),
+                              // Четырёхсегментная шкала прогресса Wolt
+                              Row(
+                                children: List.generate(4, (idx) {
+                                  final isDone = isDelivered || step >= idx;
+                                  return Expanded(
+                                    child: Container(
+                                      height: 5,
+                                      margin: EdgeInsets.only(
+                                        right: idx == 3 ? 0 : 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isDone
+                                            ? Colors.white
+                                            : Colors.white
+                                                .withValues(alpha: 0.28),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -319,6 +446,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                           isDelivered: isDelivered,
                         ),
                       const SizedBox(height: 16),
+// Карточка адреса доставки
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -332,20 +460,26 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             const Text(
                               'Адрес доставки',
                               style: TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.bold),
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Row(
                               children: [
-                                const Icon(Icons.location_on_outlined,
-                                    color: WoltColors.primary, size: 20),
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  color: WoltColors.primary,
+                                  size: 20,
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     address,
                                     style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -357,8 +491,9 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                 child: Text(
                                   comment,
                                   style: const TextStyle(
-                                      fontSize: 13,
-                                      color: WoltColors.textSecondary),
+                                    fontSize: 13,
+                                    color: WoltColors.textSecondary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -366,6 +501,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
+// Состав заказа с бейджами количества Wolt
                       if (_items.isNotEmpty)
                         Container(
                           padding: const EdgeInsets.all(16),
@@ -380,43 +516,74 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                               const Text(
                                 'Состав заказа',
                                 style: TextStyle(
-                                    fontSize: 15, fontWeight: FontWeight.bold),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                              const SizedBox(height: 10),
-                              ..._items.map((it) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            '${it['product_name']} × ${it['quantity']}',
-                                            style:
-                                                const TextStyle(fontSize: 14),
+                              const SizedBox(height: 12),
+                              ..._items.map(
+                                (it) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 26,
+                                        height: 26,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: WoltColors.primaryLight,
+                                          borderRadius:
+                                              BorderRadius.circular(7),
+                                        ),
+                                        child: Text(
+                                          '${it['quantity']}×',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: WoltColors.primary,
                                           ),
                                         ),
-                                        Text(
-                                          '${((it['total_price'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ₽',
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          '${it['product_name']}',
                                           style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                          ),
                                         ),
-                                      ],
-                                    ),
-                                  )),
+                                      ),
+                                      Text(
+                                        '${((it['total_price'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ₽',
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                               const Divider(
-                                  height: 20, color: WoltColors.border),
+                                height: 20,
+                                color: WoltColors.border,
+                              ),
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Итого',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15)),
+                                  const Text(
+                                    'Оплачено онлайн',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
                                   Text(
                                     '${totalAmount.toStringAsFixed(0)} ₽',
                                     style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight: FontWeight.w800,
                                       fontSize: 16,
                                       color: WoltColors.primary,
                                     ),
@@ -426,6 +593,33 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             ],
                           ),
                         ),
+                      if (isDelivered) ...[
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: WoltColors.primary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () => Navigator.popUntil(
+                              context,
+                              (route) => route.isFirst,
+                            ),
+                            child: const Text(
+                              'Вернуться в меню',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       if (canCancel) ...[
                         const SizedBox(height: 20),
                         SizedBox(
@@ -435,15 +629,17 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: WoltColors.statusOffText,
                               side: const BorderSide(
-                                  color: WoltColors.statusOffText),
+                                color: WoltColors.statusOffText,
+                              ),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                             onPressed: _isCancelling ? null : _cancelOrder,
                             icon: const Icon(Icons.close),
-                            label: Text(_isCancelling
-                                ? 'Отменяем...'
-                                : 'Отменить заказ'),
+                            label: Text(
+                              _isCancelling ? 'Отменяем...' : 'Отменить заказ',
+                            ),
                           ),
                         ),
                       ],
