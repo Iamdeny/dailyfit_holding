@@ -194,28 +194,16 @@ class _ProfilePageState extends State<ProfilePage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Профиль',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                          color: WoltColors.textMain,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          color: WoltColors.primary,
-                        ),
-                        tooltip: 'Обновить заказы',
-                        onPressed: _loadOrders,
-                      ),
-                    ],
+                  const Text(
+                    'Профиль',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: WoltColors.textMain,
+                    ),
                   ),
+
                   const SizedBox(height: 12),
                   // Карточка профиля покупателя в стиле Wolt
                   Container(
