@@ -86,11 +86,13 @@ class CatalogRemoteDataSourceImpl implements CatalogRemoteDataSource {
         queryParameters: {
           'lat': lat,
           'lon': lon,
-          if (resolvedStoreId.isNotEmpty &&
-              resolvedStoreId != 'ds_darkstore_123')
-            'dark_store_id': resolvedStoreId,
+          if (resolvedStoreId.isNotEmpty) 'dark_store_id': resolvedStoreId,
           if (categoryId != null) 'category_id': categoryId,
+          '_t': DateTime.now().millisecondsSinceEpoch,
         },
+        options: Options(
+          headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'},
+        ),
       );
 
       final data = response.data;

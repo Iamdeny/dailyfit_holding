@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:async';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/wolt_colors.dart';
@@ -32,13 +33,37 @@ class CatalogPage extends StatefulWidget {
   State<CatalogPage> createState() => _CatalogPageState();
 }
 
-class _CatalogPageState extends State<CatalogPage> {
+class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedCat = 'Все';
+  Timer? _liveStockTimer;
+  CatalogBloc? _catalogBloc;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _liveStockTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (mounted) {
+        _catalogBloc?.add(SilentRefreshCatalogRequested());
+        context.read<DarkStoreBloc>().add(const ResolveDarkStoreRequested());
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _catalogBloc?.add(SilentRefreshCatalogRequested());
+      context.read<DarkStoreBloc>().add(const ResolveDarkStoreRequested());
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _liveStockTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -46,13 +71,30 @@ class _CatalogPageState extends State<CatalogPage> {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<CatalogBloc>(
-        create: (_) => getIt<CatalogBloc>()..add(LoadCatalogRequested()),
-        child: BlocListener<DarkStoreBloc, DarkStoreState>(
-          listener: (context, dsState) {
-            if (dsState is DarkStoreLoaded) {
-              context.read<CatalogBloc>().add(LoadCatalogRequested());
-            }
-          },
+        create: (_) {
+          final bloc = getIt<CatalogBloc>()..add(LoadCatalogRequested());
+          _catalogBloc = bloc;
+          return bloc;
+        },
+        child: MultiBlocListener(
+          listeners: [
+            BlocListener<DarkStoreBloc, DarkStoreState>(
+              listener: (context, dsState) {
+                if (dsState is DarkStoreLoaded) {
+                  context
+                      .read<CatalogBloc>()
+                      .add(SilentRefreshCatalogRequested());
+                }
+              },
+            ),
+            BlocListener<CatalogBloc, CatalogState>(
+              listener: (context, catState) {
+                if (catState is CatalogLoaded) {
+                  context.read<CartBloc>().add(SyncCartStock(catState.items));
+                }
+              },
+            ),
+          ],
           child: Scaffold(
             backgroundColor: WoltColors.background,
             appBar: AppBar(

@@ -10,15 +10,14 @@ class CatalogRepositoryImpl implements CatalogRepository {
 
   @override
   Future<List<FoodItem>> getFoodItems() async {
-    final dtos =
-        await remoteDataSource.getCatalog(darkStoreId: 'ds_darkstore_123');
+    final dtos = await remoteDataSource.getCatalog(darkStoreId: '');
     return dtos.map(_mapDtoToEntity).toList();
   }
 
   @override
   Future<List<FoodItem>> getFoodItemsByCategory(String category) async {
     final dtos = await remoteDataSource.getCatalog(
-      darkStoreId: 'ds_darkstore_123',
+      darkStoreId: '',
       categoryId: category,
     );
     return dtos.map(_mapDtoToEntity).toList();
