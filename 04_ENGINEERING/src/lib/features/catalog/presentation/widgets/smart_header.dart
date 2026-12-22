@@ -168,191 +168,138 @@ class SmartHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<DarkStoreBloc, DarkStoreState>(
-      builder: (context, state) {
-        final SavedAddress? activeAddr = state is DarkStoreLoaded
-            ? state.activeAddress
-            : (state is DarkStoreError ? state.activeAddress : null);
-        final bool allStoresClosed = state is DarkStoreError;
-        final bool isOpen = state is DarkStoreLoaded;
-        final String closeTime =
-            state is DarkStoreLoaded ? state.darkStore.closeTime : '';
-        final String storeTitle =
-            state is DarkStoreLoaded ? state.darkStore.name : '';
-        final String badgeText = !isOpen
-            ? 'С 08:00'
-            : (closeTime.isNotEmpty
-                ? 'До $closeTime • ~15 мин'
-                : 'Открыт • ~15 мин');
+        builder: (context, state) {
+      final SavedAddress? activeAddr = state is DarkStoreLoaded
+          ? state.activeAddress
+          : (state is DarkStoreError ? state.activeAddress : null);
+      final bool allStoresClosed = state is DarkStoreError;
+      final bool isOpen = state is DarkStoreLoaded;
+      final String closeTime =
+          state is DarkStoreLoaded ? state.darkStore.closeTime : '';
+      final String storeTitle =
+          state is DarkStoreLoaded ? state.darkStore.name : '';
+      final String badgeText = !isOpen
+          ? 'Недоступен'
+          : (closeTime.isNotEmpty
+              ? 'До $closeTime • ~15 мин'
+              : 'Открыт • ~15 мин');
 
-        String addressText = 'Определение адреса...';
-        if (activeAddr != null) {
-          addressText = '${activeAddr.label} • ${activeAddr.address}';
-        } else if (state is DarkStoreLoaded) {
-          addressText = '${state.darkStore.name} • Выберите адрес';
-        } else if (state is DarkStoreError) {
-          addressText = 'Укажите адрес доставки';
-        }
+      String addressText = 'Определение адреса...';
+      if (activeAddr != null) {
+        addressText = '${activeAddr.label} • ${activeAddr.address}';
+      } else if (state is DarkStoreLoaded) {
+        addressText = '${state.darkStore.name} • Выберите адрес';
+      } else if (state is DarkStoreError) {
+        addressText = 'Укажите адрес доставки';
+      }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _getGreeting(),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: WoltColors.textSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _getGreeting(),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: WoltColors.textSecondary,
+                        fontWeight: FontWeight.w500,
                       ),
-                      const SizedBox(height: 2),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _openAddressesSheet(context),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.location_on,
-                                size: 17, color: WoltColors.primary),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                addressText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: WoltColors.textMain,
-                                ),
+                    ),
+                    const SizedBox(height: 2),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _openAddressesSheet(context),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.location_on,
+                              size: 17, color: WoltColors.primary),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              addressText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: WoltColors.textMain,
                               ),
                             ),
-                            const Icon(Icons.keyboard_arrow_down,
-                                size: 18, color: WoltColors.textSecondary),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    context
-                        .read<DarkStoreBloc>()
-                        .add(const ResolveDarkStoreRequested());
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        duration: const Duration(seconds: 2),
-                        content: Text(
-                          isOpen
-                              ? 'Даркстор «$storeTitle» открыт • доставка ~15 мин'
-                              : 'Проверяем расписание дарксторов...',
-                        ),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: isOpen
-                          ? const Color(0xFFE6F7ED)
-                          : const Color(0xFFFFF4E5),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: isOpen
-                                ? const Color(0xFF16A34A)
-                                : const Color(0xFFB76E00),
-                            shape: BoxShape.circle,
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          badgeText,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: isOpen
-                                ? const Color(0xFF15803D)
-                                : const Color(0xFFB76E00),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (allStoresClosed) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F6FA),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: WoltColors.border),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: WoltColors.primaryLight,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.nights_stay_outlined,
-                        color: WoltColors.primary,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Сейчас все дарксторы закрыты',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: WoltColors.textMain,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Дневной склад откроется в 08:00. Ночной даркстор 24/7 — скоро в г. Мирный!',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: WoltColors.textSecondary,
-                            ),
-                          ),
+                          const Icon(Icons.keyboard_arrow_down,
+                              size: 18, color: WoltColors.textSecondary),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  context
+                      .read<DarkStoreBloc>()
+                      .add(const ResolveDarkStoreRequested());
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      duration: const Duration(seconds: 2),
+                      content: Text(
+                        isOpen
+                            ? 'Даркстор «$storeTitle» открыт • доставка ~15 мин'
+                            : 'Проверяем доступность дарксторов...',
+                      ),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: isOpen
+                        ? const Color(0xFFE6F7ED)
+                        : const Color(0xFFFFF4E5),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isOpen
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFFB76E00),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: isOpen
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFFB76E00),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
-            const SizedBox(height: 16),
-          ],
-        );
-      },
-    );
+          ),
+          const SizedBox(height: 16),
+        ],
+      );
+    });
   }
 }

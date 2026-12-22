@@ -455,7 +455,12 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                 return const SizedBox.shrink();
               },
             ),
-            bottomNavigationBar: const StickyCartBar(),
+            bottomNavigationBar: BlocBuilder<CatalogBloc, CatalogState>(
+              builder: (context, catState) {
+                if (catState is CatalogError) return const SizedBox.shrink();
+                return const StickyCartBar();
+              },
+            ),
           ),
         ));
   }
