@@ -208,16 +208,17 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                               'Сейчас мы не можем принять заказ по этому адресу. Попробуйте обновить страницу позже.';
                           IconData icon = Icons.nightlight_round;
 
-                          if (raw.contains('паузе')) {
+                          if (raw.contains('недоступна') ||
+                              raw.contains('вне зоны')) {
+                            title = 'Адрес вне зоны доставки';
+                            subtitle =
+                                'К сожалению, этот адрес пока за пределами радиуса доставки наших дарксторов. Выберите другой адрес в шапке выше.';
+                            icon = Icons.location_off_outlined;
+                          } else if (raw.contains('паузе')) {
                             title = 'Приём заказов временно на паузе';
                             subtitle =
                                 'Склад временно приостановил приём заказов из-за высокой нагрузки. Попробуйте через несколько минут.';
                             icon = Icons.pause_circle_outline;
-                          } else if (raw.contains('адресу недоступна')) {
-                            title = 'Адрес вне зоны доставки';
-                            subtitle =
-                                'К сожалению, этот адрес пока за пределами радиуса доставки наших дарксторов.';
-                            icon = Icons.location_off_outlined;
                           } else if (raw.contains('закрыт')) {
                             title = 'Даркстор сейчас закрыт';
                             subtitle =

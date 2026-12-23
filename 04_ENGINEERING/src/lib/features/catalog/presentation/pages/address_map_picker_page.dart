@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -23,8 +25,12 @@ class AddressMapPickerPage extends StatefulWidget {
 }
 
 class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
+  static const double _mirnyLat = 62.5477;
+  static const double _mirnyLon = 113.9809;
+
   YandexMapController? _mapController;
   late Point _center;
+  int _webZoom = 16;
   Timer? _debounce;
   Timer? _searchDebounce;
 
@@ -41,13 +47,23 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
   String? _statusHint;
   List<Map<String, dynamic>> _suggestions = [];
 
+  bool _isInsideMirny(double lat, double lon) {
+    return lat > 62.48 && lat < 62.62 && lon > 113.88 && lon < 114.08;
+  }
+
   @override
   void initState() {
     super.initState();
-    _center = Point(
-      latitude: widget.initial?.latitude ?? 62.5477,
-      longitude: widget.initial?.longitude ?? 113.9809,
-    );
+    final initLat = widget.initial?.latitude;
+    final initLon = widget.initial?.longitude;
+    if (initLat != null &&
+        initLon != null &&
+        _isInsideMirny(initLat, initLon)) {
+      _center = Point(latitude: initLat, longitude: initLon);
+    } else {
+      _center = const Point(latitude: _mirnyLat, longitude: _mirnyLon);
+    }
+
     _selectedLabel = widget.initial?.label ?? 'Дом';
     _streetCtrl = TextEditingController(
       text: widget.initial?.streetHouse ?? 'г. Мирный, ул. Тихонова, 7',
@@ -80,31 +96,33 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
 
     String? resolvedAddress;
 
-    // 1. Нативный геокодер Яндекс MapKit
-    try {
-      final (_, resultFuture) = await YandexSearch.searchByPoint(
-        point: point,
-        zoom: 18,
-        searchOptions: const SearchOptions(
-          searchType: SearchType.geo,
-          geometry: false,
-        ),
-      );
-      final result = await resultFuture;
-      final items = result.items ?? [];
-      if (items.isNotEmpty) {
-        final top = items.first;
-        final meta = top.toponymMetadata?.address;
-        final formatted = meta?.formattedAddress ?? top.name;
-        if (formatted.isNotEmpty) {
-          resolvedAddress = formatted
-              .replaceFirst('Россия, ', '')
-              .replaceFirst('Республика Саха (Якутия), ', '');
+    // 1. Нативный геокодер Яндекс MapKit (только на мобильных устройствах)
+    if (!kIsWeb) {
+      try {
+        final (_, resultFuture) = await YandexSearch.searchByPoint(
+          point: point,
+          zoom: 18,
+          searchOptions: const SearchOptions(
+            searchType: SearchType.geo,
+            geometry: false,
+          ),
+        );
+        final result = await resultFuture;
+        final items = result.items ?? [];
+        if (items.isNotEmpty) {
+          final top = items.first;
+          final meta = top.toponymMetadata?.address;
+          final formatted = meta?.formattedAddress ?? top.name;
+          if (formatted.isNotEmpty) {
+            resolvedAddress = formatted
+                .replaceFirst('Россия, ', '')
+                .replaceFirst('Республика Саха (Якутия), ', '');
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
-    // 2. Резервный геокодер по координатам
+    // 2. Резервный геокодер по координатам (работает и в браузере, и на Android/iOS)
     if (resolvedAddress == null || resolvedAddress.isEmpty) {
       try {
         final uri = Uri.https(
@@ -126,14 +144,13 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
         if (res.statusCode == 200) {
           final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
           final addr = (data['address'] as Map?) ?? {};
-          final city =
-              addr['city'] ?? addr['town'] ?? addr['village'] ?? 'г. Мирный';
           final road = (addr['road'] ?? addr['pedestrian'] ?? '').toString();
           final house = (addr['house_number'] ?? '').toString();
 
           if (road.isNotEmpty) {
-            resolvedAddress =
-                house.isNotEmpty ? '$city, $road, $house' : '$city, $road';
+            resolvedAddress = house.isNotEmpty
+                ? 'г. Мирный, $road, $house'
+                : 'г. Мирный, $road';
           }
         }
       } catch (_) {}
@@ -147,7 +164,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
         _statusHint = null;
       } else {
         _statusHint =
-            'Точка выбрана (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)}) — уточните дом вручную';
+            'Точка в г. Мирный (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)}) — уточните дом вручную';
       }
     });
   }
@@ -192,7 +209,10 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                 : (m['display_name']?.toString() ?? '');
             final lat = double.tryParse(m['lat']?.toString() ?? '');
             final lon = double.tryParse(m['lon']?.toString() ?? '');
-            if (title.isNotEmpty && lat != null && lon != null) {
+            if (title.isNotEmpty &&
+                lat != null &&
+                lon != null &&
+                _isInsideMirny(lat, lon)) {
               parsed.add({'title': title, 'lat': lat, 'lon': lon});
             }
           }
@@ -203,16 +223,18 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
   }
 
   Future<void> _moveToPoint(Point target, {double zoom = 17.5}) async {
-    _center = target;
-    await _mapController?.moveCamera(
-      CameraUpdate.newCameraPosition(
-        CameraPosition(target: target, zoom: zoom),
-      ),
-      animation: const MapAnimation(
-        type: MapAnimationType.smooth,
-        duration: 0.45,
-      ),
-    );
+    setState(() => _center = target);
+    if (!kIsWeb) {
+      await _mapController?.moveCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: target, zoom: zoom),
+        ),
+        animation: const MapAnimation(
+          type: MapAnimationType.smooth,
+          duration: 0.45,
+        ),
+      );
+    }
   }
 
   Future<void> _moveToCurrentGps() async {
@@ -220,20 +242,18 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
     try {
       final pos = await getIt<LocationService>()
           .getCurrentPosition()
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 5));
 
-      final target = (pos.latitude > 55 &&
-              pos.latitude < 72 &&
-              pos.longitude > 105 &&
-              pos.longitude < 160)
+      final target = _isInsideMirny(pos.latitude, pos.longitude)
           ? Point(latitude: pos.latitude, longitude: pos.longitude)
-          : const Point(latitude: 62.5477, longitude: 113.9809);
+          : const Point(latitude: _mirnyLat, longitude: _mirnyLon);
 
       await _moveToPoint(target, zoom: 17);
       await _reverseGeocode(target);
     } catch (_) {
-      const fallback = Point(latitude: 62.5477, longitude: 113.9809);
+      const fallback = Point(latitude: _mirnyLat, longitude: _mirnyLon);
       await _moveToPoint(fallback, zoom: 16.5);
+      await _reverseGeocode(fallback);
     } finally {
       if (mounted) setState(() => _isLocatingGps = false);
     }
@@ -277,15 +297,167 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
       longitude: _center.longitude,
     );
 
-    debugPrint('MAP_PICKER: нажата кнопка -> ${saved.address}');
     try {
       context.read<DarkStoreBloc>().add(AddSavedAddressRequested(saved));
-      debugPrint('MAP_PICKER: событие успешно отправлено в DarkStoreBloc');
-    } catch (e) {
-      debugPrint('MAP_PICKER ERROR: не найден DarkStoreBloc -> $e');
-    }
+    } catch (_) {}
 
     Navigator.pop(context);
+  }
+
+  /// Интерактивная карта г. Мирный для браузера (Flutter Web) на базе тайлов OpenStreetMap
+  Widget _buildWebMirnyMap() {
+    final z = _webZoom;
+    final n = math.pow(2.0, z).toDouble();
+    final latRad = _center.latitude * math.pi / 180.0;
+    final xFloat = (_center.longitude + 180.0) / 360.0 * n;
+    final yFloat =
+        (1.0 - math.log(math.tan(latRad) + 1.0 / math.cos(latRad)) / math.pi) /
+            2.0 *
+            n;
+
+    final centerTileX = xFloat.floor();
+    final centerTileY = yFloat.floor();
+    final fracX = xFloat - centerTileX;
+    final fracY = yFloat - centerTileY;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.maxHeight;
+        const tileSize = 256.0;
+
+        void shiftByPixels(double dx, double dy) {
+          final newX = xFloat - dx / tileSize;
+          final newY = yFloat - dy / tileSize;
+          final newLon = newX / n * 360.0 - 180.0;
+          final nPi = math.pi - 2.0 * math.pi * newY / n;
+          final newLat = 180.0 /
+              math.pi *
+              math.atan(0.5 * (math.exp(nPi) - math.exp(-nPi)));
+
+          final clampedLat = newLat.clamp(62.49, 62.61);
+          final clampedLon = newLon.clamp(113.89, 114.07);
+          setState(() {
+            _center = Point(latitude: clampedLat, longitude: clampedLon);
+          });
+        }
+
+        final tiles = <Widget>[];
+        for (int dx = -2; dx <= 2; dx++) {
+          for (int dy = -2; dy <= 2; dy++) {
+            final tx = centerTileX + dx;
+            final ty = centerTileY + dy;
+            final left = w / 2 - fracX * tileSize + dx * tileSize;
+            final top = h / 2 - fracY * tileSize + dy * tileSize;
+
+            if (left + tileSize < 0 ||
+                left > w ||
+                top + tileSize < 0 ||
+                top > h) {
+              continue;
+            }
+
+            tiles.add(
+              Positioned(
+                left: left,
+                top: top,
+                width: tileSize,
+                height: tileSize,
+                child: Image.network(
+                  'https://yandex.net',
+                  fit: BoxFit.cover,
+                  headers: const {
+                    'User-Agent': 'DailyFoodMirny/1.0',
+                  },
+                  errorBuilder: (ctx, err, stack) => Container(
+                    color: const Color(0xFFE9EEF5),
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+
+        return GestureDetector(
+          onPanUpdate: (details) {
+            shiftByPixels(details.delta.dx, details.delta.dy);
+          },
+          onPanEnd: (_) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 300), () {
+              if (mounted) _reverseGeocode(_center);
+            });
+          },
+          onTapUp: (details) {
+            final local = details.localPosition;
+            shiftByPixels(w / 2 - local.dx, h / 2 - local.dy);
+            _reverseGeocode(_center);
+          },
+          child: Stack(
+            children: [
+              Container(color: const Color(0xFFE9EEF5)),
+              ...tiles,
+              Positioned(
+                left: 12,
+                top: 12,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: WoltColors.surface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: WoltColors.border),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.location_city_rounded,
+                          size: 14, color: WoltColors.primary),
+                      SizedBox(width: 5),
+                      Text(
+                        'г. Мирный • Зона доставки',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: WoltColors.textMain,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 16,
+                top: 12,
+                child: Column(
+                  children: [
+                    FloatingActionButton.small(
+                      heroTag: 'zoom_in_web',
+                      backgroundColor: WoltColors.surface,
+                      foregroundColor: WoltColors.textMain,
+                      onPressed: _webZoom >= 18
+                          ? null
+                          : () => setState(() => _webZoom++),
+                      child: const Icon(Icons.add),
+                    ),
+                    const SizedBox(height: 6),
+                    FloatingActionButton.small(
+                      heroTag: 'zoom_out_web',
+                      backgroundColor: WoltColors.surface,
+                      foregroundColor: WoltColors.textMain,
+                      onPressed: _webZoom <= 13
+                          ? null
+                          : () => setState(() => _webZoom--),
+                      child: const Icon(Icons.remove),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -307,29 +479,34 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                YandexMap(
-                  onMapCreated: (controller) async {
-                    _mapController = controller;
-                    await controller.moveCamera(
-                      CameraUpdate.newCameraPosition(
-                        CameraPosition(target: _center, zoom: 17),
-                      ),
-                    );
-                  },
-                  onMapTap: (point) async {
-                    await _moveToPoint(point, zoom: 17.5);
-                    await _reverseGeocode(point);
-                  },
-                  onCameraPositionChanged: (cameraPosition, reason, finished) {
-                    _center = cameraPosition.target;
-                    if (finished && reason == CameraUpdateReason.gestures) {
-                      _debounce?.cancel();
-                      _debounce = Timer(const Duration(milliseconds: 250), () {
-                        if (mounted) _reverseGeocode(_center);
-                      });
-                    }
-                  },
-                ),
+                if (kIsWeb)
+                  _buildWebMirnyMap()
+                else
+                  YandexMap(
+                    onMapCreated: (controller) async {
+                      _mapController = controller;
+                      await controller.moveCamera(
+                        CameraUpdate.newCameraPosition(
+                          CameraPosition(target: _center, zoom: 17),
+                        ),
+                      );
+                    },
+                    onMapTap: (point) async {
+                      await _moveToPoint(point, zoom: 17.5);
+                      await _reverseGeocode(point);
+                    },
+                    onCameraPositionChanged:
+                        (cameraPosition, reason, finished) {
+                      _center = cameraPosition.target;
+                      if (finished && reason == CameraUpdateReason.gestures) {
+                        _debounce?.cancel();
+                        _debounce =
+                            Timer(const Duration(milliseconds: 250), () {
+                          if (mounted) _reverseGeocode(_center);
+                        });
+                      }
+                    },
+                  ),
                 IgnorePointer(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -416,6 +593,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: ChoiceChip(
+                            showCheckmark: false,
                             label: Text(lbl),
                             selected: active,
                             selectedColor: WoltColors.primary,
@@ -425,7 +603,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                                   active ? Colors.white : WoltColors.textMain,
                               fontWeight: FontWeight.w600,
                             ),
-                            onSelected: (_) =>
+                            onSelected: (selected) =>
                                 setState(() => _selectedLabel = lbl),
                           ),
                         );

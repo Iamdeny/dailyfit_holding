@@ -200,10 +200,10 @@ class DarkStoreBloc extends Bloc<DarkStoreEvent, DarkStoreState> {
             .getCurrentPosition()
             .timeout(const Duration(seconds: 4));
 
-        if (position.latitude > 55 &&
-            position.latitude < 72 &&
-            position.longitude > 105 &&
-            position.longitude < 160) {
+        if (position.latitude > 62.48 &&
+            position.latitude < 62.62 &&
+            position.longitude > 113.88 &&
+            position.longitude < 114.08) {
           lat = position.latitude;
           lon = position.longitude;
         }
