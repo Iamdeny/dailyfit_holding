@@ -214,9 +214,10 @@ class AdminShellScreenState extends State<AdminShellScreen> {
       });
     } catch (e) {
       setState(() => isLoadingStores = false);
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
+      }
     }
   }
 

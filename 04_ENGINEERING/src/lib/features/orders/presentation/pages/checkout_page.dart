@@ -392,8 +392,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                                   const SizedBox(width: 8),
                                               itemBuilder: (ctx, idx) {
                                                 final addr = addresses[idx];
-                                                final isSelected =
-                                                    addr.id == activeId;
+                                                final isSelected = addr.id ==
+                                                    (_selectedAddressId ??
+                                                        activeId);
                                                 return InkWell(
                                                   borderRadius:
                                                       BorderRadius.circular(12),

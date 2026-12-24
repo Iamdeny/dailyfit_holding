@@ -357,6 +357,11 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
               continue;
             }
 
+            final tileUrl = Uri.https(
+              'https://cartocdn.com',
+              '/rastertiles/voyager/$z/$tx/$ty.png',
+            ).toString();
+
             tiles.add(
               Positioned(
                 left: left,
@@ -364,11 +369,8 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                 width: tileSize,
                 height: tileSize,
                 child: Image.network(
-                  'https://yandex.net',
+                  tileUrl,
                   fit: BoxFit.cover,
-                  headers: const {
-                    'User-Agent': 'DailyFoodMirny/1.0',
-                  },
                   errorBuilder: (ctx, err, stack) => Container(
                     color: const Color(0xFFE9EEF5),
                   ),

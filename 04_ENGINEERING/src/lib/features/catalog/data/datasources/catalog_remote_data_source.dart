@@ -35,7 +35,7 @@ class StoreUnavailableException implements Exception {
         final schedule = (openTime.isNotEmpty && closeTime.isNotEmpty)
             ? 'График работы: с $openTime до $closeTime. '
             : '';
-        return '${schedule}Мы откроемся в ${openTime.isNotEmpty ? openTime : "08:00"} и сразу примем ваш заказ.';
+        return '$schedule Мы откроемся в ${openTime.isNotEmpty ? openTime : "08:00"} и сразу примем ваш заказ.';
       case 'paused':
         return 'Склад временно приостановил приём новых заказов из-за высокой нагрузки. Попробуйте обновить страницу через несколько минут.';
       default:

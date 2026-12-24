@@ -172,7 +172,6 @@ class SmartHeader extends StatelessWidget {
       final SavedAddress? activeAddr = state is DarkStoreLoaded
           ? state.activeAddress
           : (state is DarkStoreError ? state.activeAddress : null);
-      final bool allStoresClosed = state is DarkStoreError;
       final bool isOpen = state is DarkStoreLoaded;
       final String closeTime =
           state is DarkStoreLoaded ? state.darkStore.closeTime : '';
