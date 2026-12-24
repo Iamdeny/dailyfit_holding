@@ -158,18 +158,24 @@ func (h *DarkStoreHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	store, err := h.service.Update(r.Context(), id, req)
+			store, err := h.service.Update(r.Context(), id, req)
 	if err != nil {
 		if errors.Is(err, repository.ErrDarkStoreNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
-				writeError(w, http.StatusInternalServerError, "failed to update dark store")
+		writeError(w, http.StatusInternalServerError, "failed to update dark store")
 		return
+	}
+
+	if h.broker != nil {
+		h.broker.Publish("dark_store.updated", "", id)
 	}
 
 	writeJSON(w, http.StatusOK, store)
 }
+
+
 
 func (h *DarkStoreHandler) SetBusyModeAdmin(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
