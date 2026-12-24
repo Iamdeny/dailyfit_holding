@@ -12,7 +12,16 @@ type DarkStore struct {
 	OpenTime              string  `json:"open_time"`
 	CloseTime             string  `json:"close_time"`
 	FreeDeliveryThreshold float64 `json:"free_delivery_threshold" db:"free_delivery_threshold"`
+	IsBusy                bool    `json:"is_busy"`
+	BusyExtraMinutes      int     `json:"busy_extra_minutes"`
+	BusyUntil             *string `json:"busy_until,omitempty"`
 }
+
+type SetBusyModeRequest struct {
+	ExtraMinutes  int `json:"extra_minutes"`  // 0 — выключить, 15 / 25 / 35 — добавить минут
+	DurationHours int `json:"duration_hours"` // на сколько часов включить (1, 2, 4)
+}
+
 
 type CreateDarkStoreRequest struct {
 	Name                  string  `json:"name"`

@@ -12,7 +12,9 @@ type Repository interface {
 	ListAll(ctx context.Context) ([]*domain.DarkStore, error)
 	Create(ctx context.Context, req domain.CreateDarkStoreRequest) (*domain.DarkStore, error)
 	Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error)
+	SetBusyMode(ctx context.Context, id string, req domain.SetBusyModeRequest) error
 }
+
 
 type DarkStoreService struct {
 	repository Repository
@@ -40,4 +42,8 @@ func (s *DarkStoreService) Create(ctx context.Context, req domain.CreateDarkStor
 
 func (s *DarkStoreService) Update(ctx context.Context, id string, req domain.UpdateDarkStoreRequest) (*domain.DarkStore, error) {
 	return s.repository.Update(ctx, id, req)
+}
+
+func (s *DarkStoreService) SetBusyMode(ctx context.Context, id string, req domain.SetBusyModeRequest) error {
+	return s.repository.SetBusyMode(ctx, id, req)
 }

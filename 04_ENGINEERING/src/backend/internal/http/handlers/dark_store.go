@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	authmiddleware "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/middleware"
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/realtime"
 
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/domain"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/repository"
@@ -17,10 +18,11 @@ import (
 
 type DarkStoreHandler struct {
 	service *service.DarkStoreService
+	broker  *realtime.Broker
 }
 
-func NewDarkStoreHandler(service *service.DarkStoreService) *DarkStoreHandler {
-	return &DarkStoreHandler{service: service}
+func NewDarkStoreHandler(service *service.DarkStoreService, broker *realtime.Broker) *DarkStoreHandler {
+	return &DarkStoreHandler{service: service, broker: broker}
 }
 
 func (h *DarkStoreHandler) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
@@ -162,9 +164,44 @@ func (h *DarkStoreHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "failed to update dark store")
+				writeError(w, http.StatusInternalServerError, "failed to update dark store")
 		return
 	}
 
 	writeJSON(w, http.StatusOK, store)
 }
+
+func (h *DarkStoreHandler) SetBusyModeAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "dark store id is required")
+		return
+	}
+
+	var req domain.SetBusyModeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+		if err := h.service.SetBusyMode(r.Context(), id, req); err != nil {
+		if errors.Is(err, repository.ErrDarkStoreNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to set busy mode")
+		return
+	}
+
+	if h.broker != nil {
+		h.broker.Publish("dark_store.updated", "", id)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+

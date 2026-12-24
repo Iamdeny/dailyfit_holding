@@ -42,21 +42,7 @@ func main() {
 	defer cancel()
 
 	// ---------------------------------------------------------
-	// JWT
-	// ---------------------------------------------------------
-
-	jwtManager, err := authjwt.NewManager(
-		cfg.JWTSecret,
-	)
-	if err != nil {
-		log.Fatalf(
-			"jwt initialization failed: %v",
-			err,
-		)
-	}
-
-	// ---------------------------------------------------------
-	// Database
+	// Infrastructure (Database, JWT, Realtime Broker)
 	// ---------------------------------------------------------
 
 	db, err := storage.NewPostgres(
@@ -70,6 +56,18 @@ func main() {
 		)
 	}
 	defer db.Close()
+
+	jwtManager, err := authjwt.NewManager(
+		cfg.JWTSecret,
+	)
+	if err != nil {
+		log.Fatalf(
+			"jwt initialization failed: %v",
+			err,
+		)
+	}
+
+	eventBroker := realtime.NewBroker()
 
 	// ---------------------------------------------------------
 	// Auth
@@ -92,82 +90,70 @@ func main() {
 	// Dark Store
 	// ---------------------------------------------------------
 
-	darkStoreRepository :=
-		darkstorerepository.NewPostgresRepository(
-			db,
-		)
+	darkStoreRepository := darkstorerepository.NewPostgresRepository(
+		db,
+	)
 
-	darkStoreService :=
-		darkstoreservice.NewService(
-			darkStoreRepository,
-		)
+	darkStoreService := darkstoreservice.NewService(
+		darkStoreRepository,
+	)
 
-	darkStoreHandler :=
-		handlers.NewDarkStoreHandler(
-			darkStoreService,
-		)
+	darkStoreHandler := handlers.NewDarkStoreHandler(
+		darkStoreService,
+		eventBroker,
+	)
 
 	// ---------------------------------------------------------
 	// Catalog
 	// ---------------------------------------------------------
 
-	catalogRepository :=
-		catalogrepository.NewPostgresRepository(
-			db,
-		)
+	catalogRepository := catalogrepository.NewPostgresRepository(
+		db,
+	)
 
-	catalogService :=
-		catalogservice.NewCatalogService(
-			catalogRepository,
-		)
+	catalogService := catalogservice.NewCatalogService(
+		catalogRepository,
+	)
 
-	catalogHandler :=
-		handlers.NewCatalogHandler(
-			catalogService,
-			darkStoreService,
-		)
+	catalogHandler := handlers.NewCatalogHandler(
+		catalogService,
+		darkStoreService,
+	)
 
 	// ---------------------------------------------------------
 	// Orders
 	// ---------------------------------------------------------
 
-	orderRepository :=
-		ordersrepository.NewPostgresRepository(
-			db,
-		)
+	orderRepository := ordersrepository.NewPostgresRepository(
+		db,
+	)
 
-	orderService :=
-		ordersservice.NewOrderService(
-			orderRepository,
-		)
+	orderService := ordersservice.NewOrderService(
+		orderRepository,
+	)
 
-	eventBroker := realtime.NewBroker()
-
-	orderHandler :=
-		handlers.NewOrderHandler(
-			orderService,
-			darkStoreService,
-			eventBroker,
-		)
+	orderHandler := handlers.NewOrderHandler(
+		orderService,
+		darkStoreService,
+		eventBroker,
+	)
 
 	// ---------------------------------------------------------
-	// Outbox
+	// Outbox Worker
 	// ---------------------------------------------------------
 
-	outboxRepository :=
-		outboxrepository.NewPostgresRepository(
-			db,
-		)
+	outboxRepository := outboxrepository.NewPostgresRepository(
+		db,
+	)
 
-	outboxWorker :=
-		outboxworker.New(
-			outboxRepository,
-		)
+	outboxWorker := outboxworker.New(
+		outboxRepository,
+	)
 
 	go outboxWorker.Run(ctx)
 
 	// ---------------------------------------------------------
-	// HTTP Router
+	// HTTP Router & Server
 	// ---------------------------------------------------------
 
 	router := httpapi.NewRouter(
@@ -178,10 +164,6 @@ func main() {
 		jwtManager,
 		eventBroker,
 	)
-
-	// ---------------------------------------------------------
-	// HTTP Server
-	// ---------------------------------------------------------
 
 	server := &http.Server{
 		Addr:    ":" + cfg.HTTPPort,

@@ -18,10 +18,13 @@ type PostgresRepository struct {
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
 	_, _ = db.Exec(context.Background(), `
 		ALTER TABLE dark_stores
-		ADD COLUMN IF NOT EXISTS free_delivery_threshold NUMERIC(10,2) NOT NULL DEFAULT 1000;
+		ADD COLUMN IF NOT EXISTS free_delivery_threshold NUMERIC(10,2) NOT NULL DEFAULT 1000,
+		ADD COLUMN IF NOT EXISTS busy_extra_minutes INT NOT NULL DEFAULT 0,
+		ADD COLUMN IF NOT EXISTS busy_until TIMESTAMPTZ;
 	`)
 	return &PostgresRepository{db: db}
 }
+
 
 func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
 	const query = `
@@ -37,10 +40,14 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 			ST_Distance(ds.location, up.point) AS distance_meters,
 			ds.delivery_radius_m,
 			ds.is_active,
-			ds.open_time,
+						ds.open_time,
 			ds.close_time,
-			ds.free_delivery_threshold
+			ds.free_delivery_threshold,
+			(ds.busy_until IS NOT NULL AND ds.busy_until > NOW() AND ds.busy_extra_minutes > 0) AS is_busy,
+			CASE WHEN ds.busy_until IS NOT NULL AND ds.busy_until > NOW() THEN ds.busy_extra_minutes ELSE 0 END AS busy_extra_minutes,
+			CASE WHEN ds.busy_until IS NOT NULL AND ds.busy_until > NOW() THEN to_char(ds.busy_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ELSE NULL END AS busy_until
 		FROM dark_stores ds
+
 		CROSS JOIN user_point up
 		WHERE ds.is_active = TRUE
 			AND ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
@@ -71,6 +78,9 @@ func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitud
 		&store.OpenTime,
 		&store.CloseTime,
 		&store.FreeDeliveryThreshold,
+		&store.IsBusy,
+		&store.BusyExtraMinutes,
+		&store.BusyUntil,
 	)
 	if err == pgx.ErrNoRows {
 		return nil, nil
@@ -143,7 +153,10 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			is_active,
 			open_time,
 			close_time,
-			free_delivery_threshold
+			free_delivery_threshold,
+			(busy_until IS NOT NULL AND busy_until > NOW() AND busy_extra_minutes > 0) AS is_busy,
+			CASE WHEN busy_until IS NOT NULL AND busy_until > NOW() THEN busy_extra_minutes ELSE 0 END AS busy_extra_minutes,
+			CASE WHEN busy_until IS NOT NULL AND busy_until > NOW() THEN to_char(busy_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ELSE NULL END AS busy_until
 		FROM dark_stores
 		ORDER BY created_at DESC;
 	`
@@ -168,6 +181,9 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			&s.OpenTime,
 			&s.CloseTime,
 			&s.FreeDeliveryThreshold,
+			&s.IsBusy,
+						&s.BusyExtraMinutes,
+			&s.BusyUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -303,8 +319,44 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 	if err == pgx.ErrNoRows {
 		return nil, ErrDarkStoreNotFound
 	}
-	if err != nil {
+		if err != nil {
 		return nil, err
 	}
 	return &s, nil
 }
+
+func (r *PostgresRepository) SetBusyMode(ctx context.Context, id string, req domain.SetBusyModeRequest) error {
+	if req.ExtraMinutes <= 0 || req.DurationHours <= 0 {
+		const qOff = `
+			UPDATE dark_stores
+			SET busy_extra_minutes = 0, busy_until = NULL, updated_at = NOW()
+			WHERE id = $1;
+		`
+		cmd, err := r.db.Exec(ctx, qOff, id)
+		if err != nil {
+			return err
+		}
+		if cmd.RowsAffected() == 0 {
+			return ErrDarkStoreNotFound
+		}
+		return nil
+	}
+
+	const qOn = `
+		UPDATE dark_stores
+		SET
+			busy_extra_minutes = $2,
+			busy_until = NOW() + ($3 * INTERVAL '1 hour'),
+			updated_at = NOW()
+		WHERE id = $1;
+	`
+	cmd, err := r.db.Exec(ctx, qOn, id, req.ExtraMinutes, req.DurationHours)
+	if err != nil {
+		return err
+	}
+	if cmd.RowsAffected() == 0 {
+		return ErrDarkStoreNotFound
+	}
+	return nil
+}
+
