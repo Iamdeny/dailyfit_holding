@@ -7,6 +7,7 @@ import 'core/widgets/ru_phone_field.dart';
 import 'picker/models/picker_models.dart';
 import 'picker/screens/picker_profile_tab.dart';
 import 'picker/widgets/picker_order_widgets.dart';
+import 'core/services/realtime_sse_service.dart';
 
 void main() {
   runApp(const DailyFoodPickerApp());
@@ -203,12 +204,29 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
   bool _isLoading = true;
   bool _isActionLoading = false;
   Timer? _pollTimer;
+  RealtimeSseService? _sse;
+  final ValueNotifier<int> _ordersRevision = ValueNotifier<int>(0);
 
   @override
   void initState() {
     super.initState();
     _loadOrders();
-    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+
+    // Подписка на мгновенные события SSE с Go-бэкенда
+    _sse = RealtimeSseService(
+      streamUrl: '${PickerApi.baseUrl}/events/stream',
+      onEvent: (ev) {
+        if (!mounted || _isActionLoading) return;
+        if (widget.api.activeDarkStoreId.isEmpty ||
+            ev.darkStoreId.isEmpty ||
+            ev.darkStoreId == widget.api.activeDarkStoreId) {
+          _loadOrders(silent: true);
+        }
+      },
+    )..start();
+
+    // Резервный страховочный поллинг раз в 30 сек на случай обрыва мобильной сети
+    _pollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && !_isActionLoading) {
         _loadOrders(silent: true);
       }
@@ -217,7 +235,9 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
 
   @override
   void dispose() {
+    _sse?.dispose();
     _pollTimer?.cancel();
+    _ordersRevision.dispose();
     super.dispose();
   }
 
@@ -255,13 +275,62 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
         HapticFeedback.heavyImpact();
         const MethodChannel('dailyfood/alerts').invokeMethod('newOrderAlert');
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Поступил новый заказ на сборку!'),
-              backgroundColor: WoltColors.primary,
-              duration: Duration(seconds: 3),
-            ),
-          );
+          final incomingOrders = list
+              .where((o) => o.status == 'confirmed' || o.status == 'created')
+              .toList();
+          final newestOrder =
+              incomingOrders.isNotEmpty ? incomingOrders.first : null;
+
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                duration: const Duration(milliseconds: 1600),
+                backgroundColor: WoltColors.textMain,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                content: Row(
+                  children: [
+                    const Icon(
+                      Icons.inventory_2_rounded,
+                      color: WoltColors.primary,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        newestOrder != null
+                            ? 'Новый заказ ${newestOrder.shortNumber} на сборку!'
+                            : 'Поступил новый заказ на сборку!',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                action: newestOrder != null
+                    ? SnackBarAction(
+                        label: 'Открыть',
+                        textColor: WoltColors.primary,
+                        onPressed: () {
+                          setState(() {
+                            _navIndex = 0;
+                            _selectedTab = 'confirmed';
+                            _selectedOrderId = newestOrder.id;
+                          });
+                        },
+                      )
+                    : null,
+              ),
+            );
         }
       }
 
@@ -270,6 +339,7 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
         _allOrders = list;
         _isLoading = false;
       });
+      _ordersRevision.value++;
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -466,6 +536,37 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
     );
   }
 
+  Future<void> _handleExcludeItem(
+    PickerOrder order,
+    OrderItemModel item,
+    String reason,
+    bool markOutOfStock,
+  ) async {
+    setState(() => _isActionLoading = true);
+    try {
+      await widget.api.excludeOrderItem(
+        orderId: order.id,
+        itemId: item.id,
+        reason: reason,
+        markOutOfStock: markOutOfStock,
+      );
+      await _loadOrders();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Позиция «${item.name}» исключена')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isActionLoading = false);
+    }
+  }
+
   Widget _buildDesktopLayout() {
     final orders = _filteredOrders;
     final activeOrder = _currentOrder;
@@ -484,7 +585,7 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
           child: ListView.separated(
             padding: const EdgeInsets.all(16),
             itemCount: orders.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (c, i) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final order = orders[index];
               return OrderCard(
@@ -505,6 +606,8 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
                   onToggleItem: (item) =>
                       setState(() => item.isPicked = !item.isPicked),
                   onAdvanceStatus: () => _handleAdvanceStatus(activeOrder),
+                  onExcludeItem: (item, reason, markOut) =>
+                      _handleExcludeItem(activeOrder, item, reason, markOut),
                 ),
         ),
       ],
@@ -526,7 +629,7 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: orders.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (c, i) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final order = orders[index];
           return OrderCard(
@@ -536,20 +639,33 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => Scaffold(
+                  builder: (routeCtx) => Scaffold(
                     appBar: AppBar(title: Text('Заказ ${order.shortNumber}')),
-                    body: StatefulBuilder(
-                      builder: (ctx, setModalState) {
+                    body: ValueListenableBuilder<int>(
+                      valueListenable: _ordersRevision,
+                      builder: (ctx, _, __) {
+                        final freshOrder = _allOrders.firstWhere(
+                          (o) => o.id == order.id,
+                          orElse: () => order,
+                        );
                         return OrderDetailPane(
-                          order: order,
+                          order: freshOrder,
                           isBusy: _isActionLoading,
                           onToggleItem: (item) {
                             setState(() => item.isPicked = !item.isPicked);
-                            setModalState(() {});
+                            _ordersRevision.value++;
                           },
                           onAdvanceStatus: () async {
-                            await _handleAdvanceStatus(order);
+                            await _handleAdvanceStatus(freshOrder);
                             if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          onExcludeItem: (item, reason, markOut) async {
+                            await _handleExcludeItem(
+                              freshOrder,
+                              item,
+                              reason,
+                              markOut,
+                            );
                           },
                         );
                       },

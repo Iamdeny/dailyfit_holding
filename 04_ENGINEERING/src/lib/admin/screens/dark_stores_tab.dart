@@ -4,6 +4,7 @@ import '../../core/theme/wolt_colors.dart';
 import '../../core/widgets/time_hm_formatter.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class DarkStoresTab extends StatelessWidget {
   final AdminApi api;
@@ -181,12 +182,11 @@ class DarkStoresTab extends StatelessWidget {
                             : closeCtrl.text,
                       );
                       if (openNorm == null || closeNorm == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Укажите корректное время в формате ЧЧ:ММ (00:00 – 23:59)',
-                            ),
-                          ),
+                        showWoltToast(
+                          context,
+                          'Укажите корректное время в формате ЧЧ:ММ (00:00 – 23:59)',
+                          icon: Icons.error_outline,
+                          iconColor: WoltColors.statusOffText,
                         );
                         return;
                       }

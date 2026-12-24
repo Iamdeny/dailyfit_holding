@@ -10,6 +10,7 @@ import 'admin/screens/insights_tab.dart';
 import 'admin/screens/catalog_tab.dart';
 import 'admin/screens/orders_tab.dart';
 import 'core/widgets/ru_phone_field.dart';
+import 'core/widgets/wolt_toast.dart';
 
 void main() {
   runApp(const DailyFoodAdminApp());
@@ -215,8 +216,12 @@ class AdminShellScreenState extends State<AdminShellScreen> {
     } catch (e) {
       setState(() => isLoadingStores = false);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }

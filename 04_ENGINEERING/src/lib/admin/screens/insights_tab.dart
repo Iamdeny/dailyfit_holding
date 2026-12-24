@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class InsightsTab extends StatefulWidget {
   final AdminApi api;
@@ -39,8 +40,12 @@ class InsightsTabState extends State<InsightsTab> {
     } catch (e) {
       setState(() => isLoading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }

@@ -180,6 +180,7 @@ class AdminOrderModel {
 }
 
 class OrderReceiptItem {
+  final String id;
   final String productId;
   final String productName;
   final String externalId;
@@ -187,8 +188,11 @@ class OrderReceiptItem {
   final int quantity;
   final double unitPrice;
   final double totalPrice;
+  final String status; // 'active' или 'cancelled'
+  final String? cancelReason;
 
   OrderReceiptItem({
+    this.id = '',
     required this.productId,
     required this.productName,
     required this.externalId,
@@ -196,7 +200,11 @@ class OrderReceiptItem {
     required this.quantity,
     required this.unitPrice,
     required this.totalPrice,
+    this.status = 'active',
+    this.cancelReason,
   });
+
+  bool get isCancelled => status == 'cancelled';
 }
 
 class OrderTimelineItem {
@@ -231,6 +239,9 @@ class OrderDetailsModel {
                 quantity: (e['quantity'] as num?)?.toInt() ?? 1,
                 unitPrice: (e['unit_price'] as num?)?.toDouble() ?? 0.0,
                 totalPrice: (e['total_price'] as num?)?.toDouble() ?? 0.0,
+                id: e['id']?.toString() ?? '',
+                status: e['status']?.toString() ?? 'active',
+                cancelReason: e['cancel_reason']?.toString(),
               ))
           .toList(),
       timeline: rawEvents

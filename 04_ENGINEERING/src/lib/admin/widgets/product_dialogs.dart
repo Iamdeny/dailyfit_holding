@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../services/admin_api.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class ProductDialogs {
   static InputDecoration _inputDec(String label) => InputDecoration(
@@ -181,8 +182,11 @@ class ProductDialogs {
                 if (ctx.mounted) Navigator.pop(ctx);
                 await onSuccess();
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Синхронизировано: $count')),
+                  showWoltToast(
+                    context,
+                    'Синхронизировано товаров: $count',
+                    icon: Icons.check_circle_outline,
+                    iconColor: WoltColors.statusReadyText,
                   );
                 }
               }

@@ -4,6 +4,9 @@ import '../../core/theme/wolt_colors.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
 import 'order_details_drawer.dart';
+import 'package:flutter/services.dart';
+import '../../core/services/realtime_sse_service.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class OrdersLiveTab extends StatefulWidget {
   final AdminApi api;
@@ -28,13 +31,33 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
   AdminOrderModel? selectedOrder;
   bool isLoading = true;
   Timer? pollTimer;
+  RealtimeSseService? _sse;
+  final GlobalKey<OrderDetailsDrawerState> _drawerKey =
+      GlobalKey<OrderDetailsDrawerState>();
   bool autoRefresh = true;
+  Set<String> _knownOrderIds = {};
+  bool _isFirstLoad = true;
 
   @override
   void initState() {
     super.initState();
     loadData();
-    pollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+
+    // Подписка на мгновенные события SSE с Go-бэкенда
+    _sse = RealtimeSseService(
+      streamUrl: '${AdminApi.baseUrl}/events/stream',
+      onEvent: (ev) {
+        if (!mounted || !autoRefresh) return;
+        loadData(silent: true);
+        if (selectedOrder != null &&
+            (ev.orderId.isEmpty || ev.orderId == selectedOrder!.id)) {
+          _drawerKey.currentState?.loadDetails();
+        }
+      },
+    )..start();
+
+    // Резервный страховочный поллинг раз в 30 секунд
+    pollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (autoRefresh && mounted) {
         loadData(silent: true);
       }
@@ -43,6 +66,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
 
   @override
   void dispose() {
+    _sse?.dispose();
     pollTimer?.cancel();
     super.dispose();
   }
@@ -68,16 +92,84 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
             u.name.isNotEmpty ? '${u.name} (+${u.phone})' : '+${u.phone}';
       }
 
-      for (final st in widget.stores) {
-        try {
-          final storeProducts = await widget.api.fetchProducts(st.id);
-          for (final p in storeProducts) {
-            loadedNames[p.id] = p.name;
-          }
-        } catch (_) {}
+      // Загружаем названия товаров по складам только при первом открытии,
+      // чтобы не перегружать сервер каждые 10 секунд
+      if (_isFirstLoad || productNames.isEmpty) {
+        for (final st in widget.stores) {
+          try {
+            final storeProducts = await widget.api.fetchProducts(st.id);
+            for (final p in storeProducts) {
+              loadedNames[p.id] = p.name;
+            }
+          } catch (_) {}
+        }
+      } else {
+        loadedNames.addAll(productNames);
       }
 
       if (!mounted) return;
+
+      // Проверяем, появились ли новые заказы с момента прошлого опроса
+      final incomingIds = loadedOrders.map((o) => o.id).toSet();
+      if (!_isFirstLoad) {
+        final brandNew = loadedOrders
+            .where((o) =>
+                !_knownOrderIds.contains(o.id) &&
+                (o.status == 'confirmed' || o.status == 'created') &&
+                (storeFilter == 'all' || o.darkStoreId == storeFilter))
+            .toList();
+
+        if (brandNew.isNotEmpty) {
+          SystemSound.play(SystemSoundType.alert);
+          final newestOrder = brandNew.first;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                width: 360,
+                duration: const Duration(milliseconds: 1600),
+                backgroundColor: WoltColors.textMain,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                content: Row(
+                  children: [
+                    const Icon(
+                      Icons.notifications_active_rounded,
+                      color: WoltColors.primary,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Новый заказ ${newestOrder.shortNumber} • ${newestOrder.totalAmount.toInt()} ₽',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                action: SnackBarAction(
+                  label: 'Открыть',
+                  textColor: WoltColors.primary,
+                  onPressed: () {
+                    setState(() => selectedOrder = newestOrder);
+                  },
+                ),
+              ),
+            );
+        }
+      }
+
+      _knownOrderIds = incomingIds;
+      _isFirstLoad = false;
+
       setState(() {
         orders = loadedOrders;
         allUsers = loadedUsers;
@@ -93,8 +185,12 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
       if (!mounted) return;
       setState(() => isLoading = false);
       if (!silent) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          '$e',
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }
@@ -385,7 +481,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
       case 'created':
         return 'Создан';
       case 'confirmed':
-        return 'Новый (Подтвержден)';
+        return 'Новый';
       case 'assembling':
         return 'Собирается';
       case 'ready':
@@ -485,30 +581,37 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
                   const Text('Мониторинг заказов',
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(width: 16),
-                  DropdownButton<String>(
-                    value: storeFilter,
-                    underline: const SizedBox(),
-                    style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: WoltColors.primary),
-                    items: [
-                      const DropdownMenuItem(
-                          value: 'all', child: Text('Все дарксторы')),
-                      ...widget.stores.map((s) =>
-                          DropdownMenuItem(value: s.id, child: Text(s.name))),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => storeFilter = v);
-                    },
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: storeFilter,
+                        isExpanded: true,
+                        focusColor: Colors.transparent,
+                        style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: WoltColors.primary),
+                        items: [
+                          const DropdownMenuItem(
+                              value: 'all', child: Text('Все дарксторы')),
+                          ...widget.stores.map((s) => DropdownMenuItem(
+                              value: s.id,
+                              child: Text(s.name,
+                                  overflow: TextOverflow.ellipsis))),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => storeFilter = v);
+                        },
+                      ),
+                    ),
                   ),
                 ],
               ),
               actions: [
                 Row(
                   children: [
-                    const Text('Авто 10с',
+                    const Text('Live SSE',
                         style: TextStyle(
                             fontSize: 13, color: WoltColors.textSecondary)),
                     const SizedBox(width: 4),
@@ -873,6 +976,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
           SizedBox(
             width: 420,
             child: OrderDetailsDrawer(
+              key: _drawerKey,
               api: widget.api,
               order: selectedOrder!,
               storeName: storeName(selectedOrder!.darkStoreId),
@@ -892,6 +996,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
               onClose: () => setState(() => selectedOrder = null),
               onOpenStatus: () => openStatusDialog(selectedOrder!),
               onOpenReassign: () => openReassignDialog(selectedOrder!),
+              onOrderUpdated: () => loadData(silent: true),
               onCancel: canCancel(selectedOrder!.status)
                   ? () => confirmCancel(selectedOrder!)
                   : null,

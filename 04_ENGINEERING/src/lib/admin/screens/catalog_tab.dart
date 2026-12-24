@@ -5,6 +5,7 @@ import '../services/admin_api.dart';
 import '../widgets/inline_stock_field.dart';
 import '../widgets/product_dialogs.dart';
 import '../widgets/product_editor_drawer.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class WoltCatalogTab extends StatefulWidget {
   final AdminApi api;
@@ -76,24 +77,25 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
       ));
       await loadProducts();
       if (mounted) {
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              active
-                  ? '«${p.name}» снова виден в каталоге'
-                  : '«${p.name}» скрыт с витрины',
-            ),
-            backgroundColor:
-                active ? WoltColors.statusReadyText : WoltColors.textMain,
-            duration: const Duration(seconds: 2),
-          ),
+        showWoltToast(
+          context,
+          active
+              ? '«${p.name}» снова виден в каталоге'
+              : '«${p.name}» скрыт с витрины',
+          icon:
+              active ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+          iconColor:
+              active ? WoltColors.statusReadyText : WoltColors.textSecondary,
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          '$e',
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }
@@ -107,24 +109,24 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
       await widget.api.setInventory(widget.selectedStoreId!, p.id, targetQty);
       setState(() => p.quantity = targetQty);
       if (mounted) {
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              stop
-                  ? '«${p.name}» поставлен на стоп (0 шт)'
-                  : '«${p.name}» снят со стопа (+$targetQty шт)',
-            ),
-            backgroundColor:
-                stop ? WoltColors.statusOffText : WoltColors.statusReadyText,
-            duration: const Duration(seconds: 2),
-          ),
+        showWoltToast(
+          context,
+          stop
+              ? '«${p.name}» поставлен на стоп (0 шт)'
+              : '«${p.name}» снят со стопа (+$targetQty шт)',
+          icon: stop ? Icons.block_rounded : Icons.check_circle_rounded,
+          iconColor:
+              stop ? WoltColors.statusOffText : WoltColors.statusReadyText,
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          '$e',
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }
@@ -166,19 +168,19 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
       await widget.api.setInventory(widget.selectedStoreId!, p.id, parsed);
       setState(() => p.quantity = parsed);
       if (mounted) {
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Остаток «${p.name}» обновлен: $parsed шт'),
-            backgroundColor: WoltColors.statusReadyText,
-            duration: const Duration(seconds: 2),
-          ),
+        showWoltToast(
+          context,
+          'Остаток «${p.name}» обновлен: $parsed шт',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          '$e',
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }

@@ -5,6 +5,7 @@ import '../services/admin_api.dart';
 import 'dart:async';
 import 'staff_profile_drawer.dart';
 import '../../core/widgets/ru_phone_field.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class TeamTab extends StatefulWidget {
   final AdminApi api;
@@ -57,8 +58,12 @@ class TeamTabState extends State<TeamTab> {
       if (!mounted) return;
       setState(() => isLoading = false);
       if (!silent) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        showWoltToast(
+          context,
+          '$e',
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     }
   }

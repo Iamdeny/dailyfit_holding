@@ -16,23 +16,31 @@ class ProductMeta {
 }
 
 class OrderItemModel {
+  final String id;
   final String productId;
   final String name;
   final String category;
   final String barcode;
   final String imageUrl;
   final int quantity;
+  final String status;
+  final String cancelReason;
   bool isPicked;
 
   OrderItemModel({
+    this.id = '',
     required this.productId,
     required this.name,
     this.category = '',
     this.barcode = '',
     this.imageUrl = '',
     required this.quantity,
+    this.status = 'active',
+    this.cancelReason = '',
     this.isPicked = false,
   });
+
+  bool get isCancelled => status == 'cancelled';
 }
 
 class PickerOrder {
@@ -77,13 +85,17 @@ class PickerOrder {
         final pid = i['product_id']?.toString() ?? '';
         final meta = catalog[pid];
         return OrderItemModel(
+          id: i['id']?.toString() ?? '',
           productId: pid,
           name: meta?.name ??
+              i['product_name']?.toString() ??
               'Товар (${pid.length >= 6 ? pid.substring(0, 6) : pid})',
           category: meta?.category ?? '',
           barcode: meta?.barcode ?? '',
           imageUrl: meta?.imageUrl ?? '',
           quantity: (i['quantity'] as num?)?.toInt() ?? 1,
+          status: i['status']?.toString() ?? 'active',
+          cancelReason: i['cancel_reason']?.toString() ?? '',
         );
       }).toList(),
     );
@@ -178,6 +190,31 @@ class PickerApi {
     } catch (_) {}
   }
 
+  Future<List<OrderItemModel>> fetchOrderItemsDetails(String orderId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/orders/$orderId/details'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    final List rawItems = (data['items'] as List?) ?? [];
+    return rawItems.map((i) {
+      final pid = i['product_id']?.toString() ?? '';
+      final meta = catalogMeta[pid];
+      return OrderItemModel(
+        id: i['id']?.toString() ?? '',
+        productId: pid,
+        name: i['product_name']?.toString() ?? meta?.name ?? 'Товар',
+        category: meta?.category ?? '',
+        barcode: i['external_id']?.toString() ?? meta?.barcode ?? '',
+        imageUrl: i['image_url']?.toString() ?? meta?.imageUrl ?? '',
+        quantity: (i['quantity'] as num?)?.toInt() ?? 1,
+        status: i['status']?.toString() ?? 'active',
+        cancelReason: i['cancel_reason']?.toString() ?? '',
+      );
+    }).toList();
+  }
+
   Future<List<PickerOrder>> fetchOrders() async {
     if (activeDarkStoreId.isEmpty) {
       await _resolveStoreIfNeeded();
@@ -197,16 +234,36 @@ class PickerApi {
     }
 
     final List list = jsonDecode(utf8.decode(res.bodyBytes)) ?? [];
-    final all =
-        list.map((json) => PickerOrder.fromJson(json, catalogMeta)).toList();
+    final all = <PickerOrder>[];
 
-    // Изоляция по складу: показываем только заказы текущего даркстора
-    if (activeDarkStoreId.isNotEmpty) {
-      return all
-          .where((o) =>
-              o.darkStoreId.isEmpty || o.darkStoreId == activeDarkStoreId)
-          .toList();
+    for (final json in list) {
+      final baseOrder = PickerOrder.fromJson(json, catalogMeta);
+      if (activeDarkStoreId.isNotEmpty &&
+          baseOrder.darkStoreId.isNotEmpty &&
+          baseOrder.darkStoreId != activeDarkStoreId) {
+        continue;
+      }
+
+      // Для заказов в сборке подгружаем точные ID и статусы позиций (active/cancelled)
+      if (baseOrder.status == 'assembling') {
+        final detailedItems = await fetchOrderItemsDetails(baseOrder.id);
+        if (detailedItems.isNotEmpty) {
+          all.add(
+            PickerOrder(
+              id: baseOrder.id,
+              shortNumber: baseOrder.shortNumber,
+              status: baseOrder.status,
+              darkStoreId: baseOrder.darkStoreId,
+              createdAt: baseOrder.createdAt,
+              items: detailedItems,
+            ),
+          );
+          continue;
+        }
+      }
+      all.add(baseOrder);
     }
+
     return all;
   }
 
@@ -225,6 +282,25 @@ class PickerApi {
     );
     if (statusRes.statusCode != 200) {
       throw Exception('Не удалось сменить статус на сборку: ${statusRes.body}');
+    }
+  }
+
+  Future<void> excludeOrderItem({
+    required String orderId,
+    required String itemId,
+    required String reason,
+    required bool markOutOfStock,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/picker/orders/$orderId/items/$itemId/exclude'),
+      headers: _headers,
+      body: jsonEncode({
+        'reason': reason,
+        'mark_out_of_stock': markOutOfStock,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Не удалось исключить позицию: ${res.body}');
     }
   }
 

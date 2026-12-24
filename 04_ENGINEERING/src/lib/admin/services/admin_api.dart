@@ -230,6 +230,27 @@ class AdminApi {
     }
   }
 
+  Future<void> cancelOrderItem({
+    required String orderId,
+    required String itemId,
+    required String reason,
+    required bool markOutOfStock,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/admin/orders/$orderId/items/$itemId/cancel'),
+      headers: _headers,
+      body: jsonEncode({
+        'reason': reason,
+        'mark_out_of_stock': markOutOfStock,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception(
+        'Ошибка исключения позиции (${res.statusCode}): ${res.body}',
+      );
+    }
+  }
+
   Future<void> reassignOrderStaff({
     required String orderId,
     String? pickerId,

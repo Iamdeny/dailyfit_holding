@@ -211,6 +211,11 @@ class OrderDetailPane extends StatelessWidget {
   final bool isBusy;
   final Function(OrderItemModel) onToggleItem;
   final VoidCallback onAdvanceStatus;
+  final Future<void> Function(
+    OrderItemModel item,
+    String reason,
+    bool markOutOfStock,
+  )? onExcludeItem;
 
   const OrderDetailPane({
     super.key,
@@ -218,16 +223,164 @@ class OrderDetailPane extends StatelessWidget {
     required this.isBusy,
     required this.onToggleItem,
     required this.onAdvanceStatus,
+    this.onExcludeItem,
   });
+
+  void _openExcludeSheet(BuildContext context, OrderItemModel item) {
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: WoltColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: WoltColors.border,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              Text(
+                'Исключить «${item.name}»?',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Позиция будет убрана из заказа, а сумма для покупателя пересчитается автоматически.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: WoltColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _reasonOption(
+                ctx: ctx,
+                icon: Icons.inventory_2_outlined,
+                title: 'Нет на полке (закончился)',
+                subtitle: 'Исключить из заказа и снять товар с витрины',
+                color: const Color(0xFFD92D20),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onExcludeItem?.call(item, 'Нет на полке', true);
+                },
+              ),
+              const SizedBox(height: 8),
+              _reasonOption(
+                ctx: ctx,
+                icon: Icons.broken_image_outlined,
+                title: 'Повреждена упаковка / брак',
+                subtitle: 'Исключить только из этого заказа',
+                color: const Color(0xFFB76E00),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onExcludeItem?.call(item, 'Повреждена упаковка', false);
+                },
+              ),
+              const SizedBox(height: 8),
+              _reasonOption(
+                ctx: ctx,
+                icon: Icons.event_busy_outlined,
+                title: 'Истёк срок годности',
+                subtitle: 'Исключить и снять партию с витрины',
+                color: const Color(0xFFD92D20),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onExcludeItem?.call(item, 'Истёк срок годности', true);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _reasonOption({
+    required BuildContext ctx,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: WoltColors.background,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 20, color: color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: WoltColors.textMain,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: WoltColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: WoltColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final activeItems = order.items.where((i) => !i.isCancelled).toList();
     final bool allPicked =
-        order.items.isEmpty || order.items.every((item) => item.isPicked);
+        activeItems.isNotEmpty && activeItems.every((item) => item.isPicked);
     final bool isPicking = order.status == 'assembling';
     final bool isIncoming =
         order.status == 'confirmed' || order.status == 'created';
-    final totalUnits = order.items.fold<int>(0, (sum, i) => sum + i.quantity);
+    final totalUnits = activeItems.fold<int>(0, (sum, i) => sum + i.quantity);
 
     return Column(
       children: [
@@ -332,7 +485,7 @@ class OrderDetailPane extends StatelessWidget {
                   ),
                   if (isPicking)
                     Text(
-                      'Собрано: ${order.items.where((i) => i.isPicked).length} из ${order.items.length}',
+                      'Собрано: ${activeItems.where((i) => i.isPicked).length} из ${activeItems.length}',
                       style: const TextStyle(
                         fontSize: 13,
                         color: WoltColors.primary,
@@ -348,7 +501,7 @@ class OrderDetailPane extends StatelessWidget {
                   style: TextStyle(color: WoltColors.textSecondary),
                 ),
               ...order.items.map(
-                (item) => _buildChecklistRow(item, isPicking),
+                (item) => _buildChecklistRow(context, item, isPicking),
               ),
             ],
           ),
@@ -408,137 +561,184 @@ class OrderDetailPane extends StatelessWidget {
     );
   }
 
-  Widget _buildChecklistRow(OrderItemModel item, bool isPicking) {
+  Widget _buildChecklistRow(
+    BuildContext context,
+    OrderItemModel item,
+    bool isPicking,
+  ) {
     final shortBarcode = item.barcode.length >= 4
         ? item.barcode.substring(item.barcode.length - 4)
         : item.barcode;
-
+    final cancelled = item.isCancelled;
     return GestureDetector(
-      onTap: isPicking
+      onTap: (isPicking && !cancelled)
           ? () {
               HapticFeedback.selectionClick();
               onToggleItem(item);
             }
           : null,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: item.isPicked ? WoltColors.background : WoltColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color:
-                item.isPicked ? WoltColors.statusReadyText : WoltColors.border,
+      child: Opacity(
+        opacity: cancelled ? 0.6 : 1.0,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: cancelled
+                ? const Color(0xFFFFF5F5)
+                : (item.isPicked ? WoltColors.background : WoltColors.surface),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: cancelled
+                  ? WoltColors.statusOffText.withValues(alpha: 0.4)
+                  : (item.isPicked
+                      ? WoltColors.statusReadyText
+                      : WoltColors.border),
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: WoltColors.background,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: item.imageUrl.isNotEmpty
-                  ? Image.network(
-                      item.imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (ctx, err, stack) => const Icon(
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: WoltColors.background,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: item.imageUrl.isNotEmpty
+                    ? Image.network(
+                        item.imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (ctx, err, stack) => const Icon(
+                          Icons.fastfood_outlined,
+                          color: WoltColors.textSecondary,
+                        ),
+                      )
+                    : const Icon(
                         Icons.fastfood_outlined,
                         color: WoltColors.textSecondary,
                       ),
-                    )
-                  : const Icon(
-                      Icons.fastfood_outlined,
-                      color: WoltColors.textSecondary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: (item.isPicked || cancelled)
+                            ? WoltColors.textSecondary
+                            : WoltColors.textMain,
+                        decoration: (item.isPicked || cancelled)
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
                     ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: item.isPicked
-                          ? WoltColors.textSecondary
-                          : WoltColors.textMain,
-                      decoration:
-                          item.isPicked ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      if (item.category.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: WoltColors.primaryLight,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            item.category,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: WoltColors.primary,
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (cancelled)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: WoltColors.statusOffBg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Исключён${item.cancelReason.isNotEmpty ? " • ${item.cancelReason}" : ""}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: WoltColors.statusOffText,
+                              ),
+                            ),
+                          )
+                        else if (item.category.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: WoltColors.primaryLight,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              item.category,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: WoltColors.primary,
+                              ),
                             ),
                           ),
-                        ),
-                      if (shortBarcode.isNotEmpty)
-                        Text(
-                          'ШК: •••$shortBarcode',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: WoltColors.textSecondary,
-                            fontWeight: FontWeight.w500,
+                        if (!cancelled && shortBarcode.isNotEmpty)
+                          Text(
+                            'ШК: •••$shortBarcode',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: WoltColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: item.isPicked
-                    ? WoltColors.statusReadyBg
-                    : WoltColors.primaryLight,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '${item.quantity}x',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                  color: item.isPicked
-                      ? WoltColors.statusReadyText
-                      : WoltColors.primary,
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-            if (isPicking) ...[
-              const SizedBox(width: 4),
-              Checkbox(
-                value: item.isPicked,
-                activeColor: WoltColors.statusReadyText,
-                onChanged: (_) => onToggleItem(item),
-              ),
+              const SizedBox(width: 8),
+              if (!cancelled) ...[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: item.isPicked
+                        ? WoltColors.statusReadyBg
+                        : WoltColors.primaryLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${item.quantity}x',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: item.isPicked
+                          ? WoltColors.statusReadyText
+                          : WoltColors.primary,
+                    ),
+                  ),
+                ),
+                if (isPicking &&
+                    onExcludeItem != null &&
+                    item.id.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Нет на полке / исключить',
+                    icon: const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Color(0xFFD92D20),
+                      size: 22,
+                    ),
+                    onPressed: () => _openExcludeSheet(context, item),
+                  ),
+                ],
+                if (isPicking)
+                  Checkbox(
+                    value: item.isPicked,
+                    activeColor: WoltColors.statusReadyText,
+                    onChanged: (val) => onToggleItem(item),
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

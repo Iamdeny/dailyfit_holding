@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class OrderDetailsDrawer extends StatefulWidget {
   final AdminApi api;
@@ -17,6 +18,7 @@ class OrderDetailsDrawer extends StatefulWidget {
   final VoidCallback onOpenStatus;
   final VoidCallback onOpenReassign;
   final VoidCallback? onCancel;
+  final VoidCallback? onOrderUpdated;
   final Set<String>? eventFilter;
 
   const OrderDetailsDrawer({
@@ -34,6 +36,7 @@ class OrderDetailsDrawer extends StatefulWidget {
     required this.onOpenStatus,
     required this.onOpenReassign,
     this.onCancel,
+    this.onOrderUpdated,
     this.eventFilter,
   });
 
@@ -44,6 +47,7 @@ class OrderDetailsDrawer extends StatefulWidget {
 class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
   OrderDetailsModel? details;
   bool isLoading = true;
+  bool isExcluding = false;
 
   @override
   void initState() {
@@ -75,6 +79,141 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
     }
   }
 
+  Future<void> _openExcludeItemDialog(dynamic item) async {
+    final reasonCtrl = TextEditingController(text: 'Нет в наличии на складе');
+    bool markOutOfStock = true;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: WoltColors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            'Исключить «${item.productName}»?',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Позиция будет отменена в чеке, а сумма заказа пересчитается автоматически.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: WoltColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    'Нет в наличии на складе',
+                    'Повреждена упаковка',
+                    'Истёк срок годности',
+                    'По просьбе клиента',
+                  ].map((preset) {
+                    return ActionChip(
+                      label: Text(preset, style: const TextStyle(fontSize: 12)),
+                      onPressed: () {
+                        setDialogState(() {
+                          reasonCtrl.text = preset;
+                          markOutOfStock =
+                              preset == 'Нет в наличии на складе' ||
+                                  preset == 'Истёк срок годности';
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Причина исключения',
+                    filled: true,
+                    fillColor: WoltColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeThumbColor: WoltColors.primary,
+                  title: const Text(
+                    'Снять товар с витрины',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'Обнулить остаток товара в каталоге',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: markOutOfStock,
+                  onChanged: (v) => setDialogState(() => markOutOfStock = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: WoltColors.statusOffText,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Исключить позицию'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true) return;
+    setState(() => isExcluding = true);
+    try {
+      await widget.api.cancelOrderItem(
+        orderId: widget.order.id,
+        itemId: item.id,
+        reason: reasonCtrl.text.trim().isEmpty
+            ? 'Исключено администратором'
+            : reasonCtrl.text.trim(),
+        markOutOfStock: markOutOfStock,
+      );
+      await loadDetails();
+      widget.onOrderUpdated?.call();
+      if (mounted) {
+        showWoltToast(
+          context,
+          'Позиция «${item.productName}» исключена',
+          icon: Icons.check_circle_outline,
+          iconColor: WoltColors.statusReadyText,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        showWoltToast(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => isExcluding = false);
+    }
+  }
+
   String eventLabel(String type) {
     switch (type) {
       case 'order.created':
@@ -91,6 +230,8 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
         return 'Назначен курьер';
       case 'order.staff_reassigned':
         return 'Исполнители изменены администратором';
+      case 'order.item_cancelled':
+        return 'Позиция исключена из заказа';
       case 'order.delivering':
         return 'Курьер выехал к клиенту';
       case 'order.delivered':
@@ -115,6 +256,13 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
     final o = widget.order;
     final isClosed = o.status == 'delivered' || o.status == 'cancelled';
 
+    double activeTotal = o.totalAmount;
+    if (details != null && details!.items.isNotEmpty) {
+      activeTotal = details!.items
+          .where((it) => it.status != 'cancelled')
+          .fold<double>(0.0, (sum, it) => sum + it.totalPrice);
+    }
+
     return Material(
       color: WoltColors.surface,
       child: Column(
@@ -128,24 +276,27 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                   style: const TextStyle(
                       fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(width: 10),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: widget.statusBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    widget.statusText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: widget.statusFg,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: widget.statusBg,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      widget.statusText,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: widget.statusFg,
+                      ),
                     ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 4),
                 IconButton(
                     icon: const Icon(Icons.close), onPressed: widget.onClose),
               ],
@@ -204,11 +355,24 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                         const Text('Позиции не найдены',
                             style: TextStyle(color: WoltColors.textSecondary))
                       else
-                        ...details!.items.map((item) => Container(
+                        ...details!.items.map((item) {
+                          final isCancelled = item.status == 'cancelled';
+                          final reason = item.cancelReason ?? '';
+                          return Opacity(
+                            opacity: isCancelled ? 0.65 : 1.0,
+                            child: Container(
                               margin: const EdgeInsets.only(bottom: 8),
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                border: Border.all(color: WoltColors.border),
+                                color: isCancelled
+                                    ? const Color(0xFFFFF5F5)
+                                    : WoltColors.surface,
+                                border: Border.all(
+                                  color: isCancelled
+                                      ? WoltColors.statusOffText
+                                          .withValues(alpha: 0.4)
+                                      : WoltColors.border,
+                                ),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Row(
@@ -237,28 +401,82 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(item.productName,
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 13)),
+                                        Text(
+                                          item.productName,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                            decoration: isCancelled
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                          ),
+                                        ),
                                         Text(
                                           '${item.unitPrice.toStringAsFixed(0)} ₽ × ${item.quantity} шт${item.externalId.isNotEmpty ? " • 1С: ${item.externalId}" : ""}',
                                           style: const TextStyle(
                                               fontSize: 12,
                                               color: WoltColors.textSecondary),
                                         ),
+                                        if (isCancelled) ...[
+                                          const SizedBox(height: 4),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: WoltColors.statusOffBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              'Исключён${reason.isNotEmpty ? " • $reason" : ""}',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: WoltColors.statusOffText,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Text(
                                     '${item.totalPrice.toStringAsFixed(0)} ₽',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      decoration: isCancelled
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: isCancelled
+                                          ? WoltColors.textSecondary
+                                          : WoltColors.textMain,
+                                    ),
                                   ),
+                                  if (!isClosed &&
+                                      !isCancelled &&
+                                      item.id.isNotEmpty) ...[
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: 'Исключить позицию',
+                                      onPressed: isExcluding
+                                          ? null
+                                          : () => _openExcludeItemDialog(item),
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                        size: 20,
+                                        color: WoltColors.statusOffText,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
-                            )),
+                            ),
+                          );
+                        }),
                       const Divider(height: 24, color: WoltColors.border),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -266,7 +484,7 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                           const Text('Итого по заказу:',
                               style: TextStyle(
                                   fontSize: 15, fontWeight: FontWeight.bold)),
-                          Text('${o.totalAmount.toStringAsFixed(0)} ₽',
+                          Text('${activeTotal.toStringAsFixed(0)} ₽',
                               style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -289,15 +507,13 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                                   .where((e) =>
                                       widget.eventFilter!.contains(e.eventType))
                                   .toList();
-
-                          final uniqueEvents = <OrderTimelineItem>[];
+                          final uniqueEvents = [];
                           for (final ev in filteredEvents) {
                             if (uniqueEvents.isEmpty ||
                                 uniqueEvents.last.eventType != ev.eventType) {
                               uniqueEvents.add(ev);
                             }
                           }
-
                           return uniqueEvents.map((ev) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: Row(
