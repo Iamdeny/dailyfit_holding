@@ -458,7 +458,12 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                                   ),
                                   if (!isClosed &&
                                       !isCancelled &&
-                                      item.id.isNotEmpty) ...[
+                                      item.id.isNotEmpty &&
+                                      details!.items
+                                              .where((i) =>
+                                                  i.status != 'cancelled')
+                                              .length >
+                                          1) ...[
                                     const SizedBox(width: 4),
                                     IconButton(
                                       tooltip: 'Исключить позицию',
@@ -472,7 +477,6 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                                       ),
                                     ),
                                   ],
-                                ],
                               ),
                             ),
                           );
