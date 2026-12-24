@@ -334,6 +334,7 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
   }
 
   Future<void> _handleAdvanceStatus(PickerOrder order) async {
+    if (_isActionLoading) return;
     setState(() => _isActionLoading = true);
     try {
       if (order.status == 'confirmed' || order.status == 'created') {
@@ -348,14 +349,12 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
       await _loadOrders();
     } catch (e) {
       if (mounted) {
-        if (mounted) {
-          showWoltToast(
-            context,
-            e.toString().replaceAll('Exception: ', ''),
-            icon: Icons.error_outline,
-            iconColor: WoltColors.statusOffText,
-          );
-        }
+        showWoltToast(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
+        );
       }
     } finally {
       if (mounted) setState(() => _isActionLoading = false);
@@ -513,6 +512,7 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
     String reason,
     bool markOutOfStock,
   ) async {
+    if (_isActionLoading) return;
     setState(() => _isActionLoading = true);
     try {
       await widget.api.excludeOrderItem(
@@ -539,6 +539,8 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
           iconColor: WoltColors.statusOffText,
         );
       }
+    } finally {
+      if (mounted) setState(() => _isActionLoading = false);
     }
   }
 
