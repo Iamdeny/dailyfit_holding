@@ -534,16 +534,16 @@ func (r *PostgresRepository) CancelOrder(
 
 
 	var itemCount int
-
 	err = tx.QueryRow(
 		ctx,
 		`
 		SELECT COUNT(*)
 		FROM order_items
-		WHERE order_id = $1
+		WHERE order_id = $1 AND status = 'active'
 		`,
 		orderID,
 	).Scan(&itemCount)
+
 
 	if err != nil {
 		return nil, err
@@ -561,11 +561,11 @@ func (r *PostgresRepository) CancelOrder(
 		`
 		UPDATE inventory i
 		SET
-			reserved_quantity =
-				i.reserved_quantity - oi.quantity,
+			reserved_quantity = i.reserved_quantity - oi.quantity,
 			updated_at = NOW()
 		FROM order_items oi
 		WHERE oi.order_id = $1
+		  AND oi.status = 'active'
 		  AND i.product_id = oi.product_id
 		  AND i.dark_store_id = $2
 		  AND i.reserved_quantity >= oi.quantity
@@ -573,6 +573,8 @@ func (r *PostgresRepository) CancelOrder(
 		orderID,
 		darkStoreID,
 	)
+
+
 
 	if err != nil {
 		return nil, err
@@ -1474,6 +1476,7 @@ func (r *PostgresRepository) loadOrderItems(
 			quantity
 		FROM order_items
 		WHERE order_id = $1
+			AND COALESCE(status, 'active') != 'cancelled'
 		ORDER BY created_at
 		`,
 		order.ID,
@@ -1700,9 +1703,12 @@ func (r *PostgresRepository) ChangeStatus(
 				reserved_quantity = GREATEST(0, i.reserved_quantity - oi.quantity),
 				updated_at = NOW()
 			FROM order_items oi
-			WHERE oi.order_id = $1
-			  AND i.product_id = oi.product_id
-			  AND i.dark_store_id = $2
+					WHERE oi.order_id = $1
+		  AND oi.status = 'active'
+		  AND i.product_id = oi.product_id
+		  AND i.dark_store_id = $2
+		  AND i.reserved_quantity >= oi.quantity
+
 			`,
 			orderID,
 			darkStoreID,
@@ -1996,6 +2002,7 @@ func (r *PostgresRepository) GetOrderDetails(
 			WHERE o.id = $1
 			  AND (
 					$3 = 'admin'
+					OR ($3 = 'picker' AND o.picker_id = $2)
 					OR ($3 = 'courier' AND o.courier_id = $2)
 					OR ($3 = 'customer' AND o.user_id = $2)
 			  )
@@ -2022,13 +2029,16 @@ func (r *PostgresRepository) GetOrderDetails(
 		ctx,
 		`
 		SELECT
+			oi.id::text,
 			oi.product_id::text,
 			COALESCE(oi.product_name, COALESCE(p.name, 'Товар')),
 			COALESCE(p.external_id, ''),
 			COALESCE(p.image_url, ''),
 			oi.quantity,
 			COALESCE(oi.unit_price, 0)::float8,
-			COALESCE(oi.total_price, 0)::float8
+			COALESCE(oi.total_price, 0)::float8,
+			COALESCE(oi.status, 'active'),
+			COALESCE(oi.cancel_reason, '')
 		FROM order_items oi
 		LEFT JOIN products p ON p.id = oi.product_id
 		WHERE oi.order_id = $1
@@ -2044,6 +2054,7 @@ func (r *PostgresRepository) GetOrderDetails(
 	for itemRows.Next() {
 		var item domain.OrderDetailItem
 		if err := itemRows.Scan(
+			&item.ID,
 			&item.ProductID,
 			&item.ProductName,
 			&item.ExternalID,
@@ -2051,9 +2062,12 @@ func (r *PostgresRepository) GetOrderDetails(
 			&item.Quantity,
 			&item.UnitPrice,
 			&item.TotalPrice,
+			&item.Status,
+			&item.CancelReason,
 		); err != nil {
 			return nil, err
 		}
+
 		res.Items = append(res.Items, item)
 	}
 	if err := itemRows.Err(); err != nil {
@@ -2157,4 +2171,178 @@ func (r *PostgresRepository) GetStaffStats(
 		res.RecentOrders = append(res.RecentOrders, item)
 	}
 	return res, rows.Err()
+}
+
+func (r *PostgresRepository) CancelOrderItem(
+	ctx context.Context,
+	orderID string,
+	itemID string,
+	actorUserID string,
+	reason string,
+	markOutOfStock bool,
+) (*domain.Order, error) {
+	if orderID == "" || itemID == "" {
+		return nil, fmt.Errorf("order_id and item_id are required")
+	}
+	if reason == "" {
+		reason = "Товар отсутствует на полке"
+	}
+
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var (
+		status      string
+		darkStoreID string
+	)
+	err = tx.QueryRow(
+		ctx,
+		`SELECT status, dark_store_id::text FROM orders WHERE id = $1 FOR UPDATE`,
+		orderID,
+	).Scan(&status, &darkStoreID)
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf("order %s not found", orderID)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if status == "delivered" || status == "cancelled" {
+		return nil, fmt.Errorf("order %s cannot be modified in status %s", orderID, status)
+	}
+
+	var (
+		productID   string
+		productName string
+		quantity    int
+		itemStatus  string
+	)
+	err = tx.QueryRow(
+		ctx,
+		`
+		SELECT product_id::text, COALESCE(product_name, ''), quantity, COALESCE(status, 'active')
+		FROM order_items
+		WHERE id = $1 AND order_id = $2
+		FOR UPDATE
+		`,
+		itemID,
+		orderID,
+	).Scan(&productID, &productName, &quantity, &itemStatus)
+	if err == pgx.ErrNoRows {
+		return nil, fmt.Errorf("order item %s not found", itemID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if itemStatus == "cancelled" {
+		return r.getOrderByID(ctx, orderID)
+	}
+
+	// Проверяем, остались ли ещё активные позиции в заказе
+	var activeCount int
+	err = tx.QueryRow(
+		ctx,
+		`SELECT COUNT(*) FROM order_items WHERE order_id = $1 AND status = 'active'`,
+		orderID,
+	).Scan(&activeCount)
+	if err != nil {
+		return nil, err
+	}
+	if activeCount <= 1 {
+		return nil, fmt.Errorf("cannot remove the last active item; cancel the entire order instead")
+	}
+
+	// Помечаем позицию отмененной
+	_, err = tx.Exec(
+		ctx,
+		`UPDATE order_items SET status = 'cancelled', cancel_reason = $2 WHERE id = $1`,
+		itemID,
+		reason,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	// Возвращаем резерв на склад (если markOutOfStock = true, обнуляем доступный остаток на полке)
+	if markOutOfStock {
+		_, err = tx.Exec(
+			ctx,
+			`
+			UPDATE inventory
+			SET
+				reserved_quantity = GREATEST(0, reserved_quantity - $3),
+				quantity = GREATEST(0, reserved_quantity - $3),
+				updated_at = NOW()
+			WHERE dark_store_id = $1 AND product_id = $2
+			`,
+			darkStoreID,
+			productID,
+			quantity,
+		)
+	} else {
+		_, err = tx.Exec(
+			ctx,
+			`
+			UPDATE inventory
+			SET
+				reserved_quantity = GREATEST(0, reserved_quantity - $3),
+				quantity = GREATEST(0, quantity - $3),
+				updated_at = NOW()
+			WHERE dark_store_id = $1 AND product_id = $2
+			`,
+			darkStoreID,
+			productID,
+			quantity,
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// Пересчитываем итоговую сумму заказа только по активным позициям
+	var newTotal float64
+	err = tx.QueryRow(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			total_amount = COALESCE((
+				SELECT SUM(total_price)
+				FROM order_items
+				WHERE order_id = $1 AND status = 'active'
+			), 0),
+			updated_at = NOW()
+		WHERE id = $1
+		RETURNING total_amount::float8
+		`,
+		orderID,
+	).Scan(&newTotal)
+	if err != nil {
+		return nil, err
+	}
+
+	payload, _ := json.Marshal(map[string]any{
+		"order_id":          orderID,
+		"item_id":           itemID,
+		"product_id":        productID,
+		"product_name":      productName,
+		"reason":            reason,
+		"mark_out_of_stock": markOutOfStock,
+		"new_total_amount":  newTotal,
+		"actor_user_id":     actorUserID,
+	})
+	if err := appendEvent(ctx, tx, orderID, "order.item_cancelled", payload); err != nil {
+		return nil, err
+	}
+	if err := appendOutboxEvent(ctx, tx, orderID, "order.item_cancelled", payload); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return r.getOrderByID(ctx, orderID)
 }

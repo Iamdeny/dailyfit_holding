@@ -16,6 +16,16 @@ type Repository interface {
 		request domain.CreateOrderRequest,
 	) (*domain.Order, error)
 
+		CancelOrderItem(
+		ctx context.Context,
+		orderID string,
+		itemID string,
+		actorUserID string,
+		reason string,
+		markOutOfStock bool,
+	) (*domain.Order, error)
+
+
 	GetOrderDetails(
 		ctx context.Context, 
 		orderID string, 
@@ -239,4 +249,16 @@ func (s *OrderService) GetStaffStats(
 ) (*domain.StaffStatsResponse, error) {
 	stats, err := s.repo.GetStaffStats(ctx, staffID)
 	return stats, s.wrapRepoError(err)
+}
+
+func (s *OrderService) CancelOrderItem(
+	ctx context.Context,
+	orderID string,
+	itemID string,
+	actorUserID string,
+	reason string,
+	markOutOfStock bool,
+) (*domain.Order, error) {
+	order, err := s.repo.CancelOrderItem(ctx, orderID, itemID, actorUserID, reason, markOutOfStock)
+	return order, s.wrapRepoError(err)
 }

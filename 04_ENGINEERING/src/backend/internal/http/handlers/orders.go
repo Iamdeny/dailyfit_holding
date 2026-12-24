@@ -12,20 +12,24 @@ import (
 	darkstoreservice "github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/service"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/orders/domain"
 	orderservice "github.com/Iamdeny/dailyfit_holding/backend/internal/orders/service"
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/realtime"
 )
 
 type OrderHandler struct {
 	orderService     *orderservice.OrderService
 	darkStoreService *darkstoreservice.DarkStoreService
+	broker           *realtime.Broker
 }
 
 func NewOrderHandler(
 	orderService *orderservice.OrderService,
 	darkStoreService *darkstoreservice.DarkStoreService,
+	broker *realtime.Broker,
 ) *OrderHandler {
 	return &OrderHandler{
 		orderService:     orderService,
 		darkStoreService: darkStoreService,
+		broker:           broker,
 	}
 }
 
@@ -110,6 +114,7 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.broker.Publish("order.created", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusCreated, order)
 }
 
@@ -171,6 +176,7 @@ func (h *OrderHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, order)
 }
+
 func (h *OrderHandler) AssignPicker(w http.ResponseWriter, r *http.Request) {
 	orderID := chi.URLParam(r, "id")
 	if orderID == "" {
@@ -194,6 +200,7 @@ func (h *OrderHandler) AssignPicker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.broker.Publish("order.updated", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -219,7 +226,7 @@ func (h *OrderHandler) AssignCourier(w http.ResponseWriter, r *http.Request) {
 		h.handleServiceError(w, err)
 		return
 	}
-
+	h.broker.Publish("order.updated", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -242,6 +249,7 @@ func (h *OrderHandler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.broker.Publish("order.cancelled", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -276,6 +284,7 @@ func (h *OrderHandler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+		h.broker.Publish("order.status_changed", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -288,6 +297,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
+
 func (h *OrderHandler) AdminReassignStaff(w http.ResponseWriter, r *http.Request) {
 	orderID := chi.URLParam(r, "id")
 	if orderID == "" {
@@ -317,6 +327,7 @@ func (h *OrderHandler) AdminReassignStaff(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+		h.broker.Publish("order.updated", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -385,5 +396,105 @@ func (h *OrderHandler) GetOrderDetails(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, stats)
+}
+
+func (h *OrderHandler) AdminCancelOrderItem(w http.ResponseWriter, r *http.Request) {
+	orderID := chi.URLParam(r, "id")
+	itemID := chi.URLParam(r, "itemId")
+	if orderID == "" || itemID == "" {
+		writeError(w, http.StatusBadRequest, "order id and item id are required")
+		return
+	}
+
+	actorUserID, actorRole, ok := h.extractActor(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if actorRole != "admin" {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
+	var req domain.CancelOrderItemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	order, err := h.orderService.CancelOrderItem(
+		r.Context(),
+		orderID,
+		itemID,
+		actorUserID,
+		req.Reason,
+		req.MarkOutOfStock,
+	)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+		h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
+	writeJSON(w, http.StatusOK, order)
+}
+
+func (h *OrderHandler) PickerExcludeOrderItem(w http.ResponseWriter, r *http.Request) {
+	orderID := chi.URLParam(r, "id")
+	itemID := chi.URLParam(r, "itemId")
+	if orderID == "" || itemID == "" {
+		writeError(w, http.StatusBadRequest, "order id and item id are required")
+		return
+	}
+
+	actorUserID, actorRole, ok := h.extractActor(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if actorRole != "picker" {
+		writeError(w, http.StatusForbidden, "picker role required")
+		return
+	}
+
+	existing, err := h.orderService.GetOrder(r.Context(), orderID, actorUserID, domain.ActorRole(actorRole))
+
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	if existing.PickerID == nil || *existing.PickerID != actorUserID {
+		writeError(w, http.StatusForbidden, "this order is not assigned to you")
+		return
+	}
+	if existing.Status != "assembling" {
+		writeError(w, http.StatusConflict, "items can only be excluded while order is assembling")
+		return
+	}
+
+	var req domain.CancelOrderItemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Reason == "" {
+		req.Reason = "Товар отсутствует на складе"
+	}
+
+	order, err := h.orderService.CancelOrderItem(
+		r.Context(),
+		orderID,
+		itemID,
+		actorUserID,
+		req.Reason,
+		req.MarkOutOfStock,
+	)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+		h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
+	writeJSON(w, http.StatusOK, order)
 }
 

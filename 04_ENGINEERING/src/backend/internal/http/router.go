@@ -37,25 +37,23 @@ func NewRouter(
 	darkStoreHandler *handlers.DarkStoreHandler,
 	orderHandler *handlers.OrderHandler,
 	jwtManager *authjwt.Manager,
+	eventBroker http.Handler,
 ) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(corsMiddleware)
 
 	// ---------------------------------------------------------
-	// Health
+	// Health & Realtime SSE
 	// ---------------------------------------------------------
 
-	r.Get(
-		"/health",
-		func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusOK)
-
-			_, _ = w.Write(
-				[]byte("ok"),
-			)
-		},
-	)
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	if eventBroker != nil {
+		r.Get("/api/v1/events/stream", eventBroker.ServeHTTP)
+	}
 
 	// ---------------------------------------------------------
 	// Auth
@@ -87,6 +85,7 @@ func NewRouter(
 		r.Post("/api/v1/orders/{id}/assign-courier", orderHandler.AssignCourier)
 		r.Post("/api/v1/orders/{id}/cancel", orderHandler.CancelOrder)
 		r.Post("/api/v1/orders/{id}/status", orderHandler.ChangeStatus)
+		r.Post("/api/v1/picker/orders/{id}/items/{itemId}/exclude", orderHandler.PickerExcludeOrderItem)
 
 		// Admin Dark Stores
 		r.Get("/api/v1/admin/dark-stores", darkStoreHandler.ListAdmin)
@@ -107,10 +106,7 @@ func NewRouter(
 		r.Get("/api/v1/admin/insights", orderHandler.GetAdminInsights)
 		r.Get("/api/v1/admin/orders/{id}/details", orderHandler.GetOrderDetails)
 		r.Get("/api/v1/admin/users/{id}/stats", orderHandler.GetStaffStats)
-
-
-
-
+		r.Post("/api/v1/admin/orders/{id}/items/{itemId}/cancel", orderHandler.AdminCancelOrderItem)
 
 	})
 

@@ -26,6 +26,7 @@ type Order struct {
 	CustomerName    string      `json:"customer_name"`
 	DarkStoreID     string      `json:"dark_store_id"`
 	Status          string      `json:"status"`
+	CancelReason    string      `json:"cancel_reason,omitempty"`
 	DeliveryAddress string      `json:"delivery_address"`
 	DeliveryComment string      `json:"delivery_comment"`
 	Latitude        float64     `json:"latitude"`
@@ -34,7 +35,6 @@ type Order struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	Items           []OrderItem `json:"items"`
 }
-
 
 
 type ChangeOrderStatusRequest struct {
@@ -65,14 +65,23 @@ type InsightsResponse struct {
 	TopProducts      []TopProductStat `json:"top_products"`
 }
 type OrderDetailItem struct {
-	ProductID   string  `json:"product_id"`
-	ProductName string  `json:"product_name"`
-	ExternalID  string  `json:"external_id"`
-	ImageURL    string  `json:"image_url"`
-	Quantity    int     `json:"quantity"`
-	UnitPrice   float64 `json:"unit_price"`
-	TotalPrice  float64 `json:"total_price"`
+	ID           string  `json:"id"`
+	ProductID    string  `json:"product_id"`
+	ProductName  string  `json:"product_name"`
+	ExternalID   string  `json:"external_id"`
+	ImageURL     string  `json:"image_url"`
+	Quantity     int     `json:"quantity"`
+	UnitPrice    float64 `json:"unit_price"`
+	TotalPrice   float64 `json:"total_price"`
+	Status       string  `json:"status"`
+	CancelReason string  `json:"cancel_reason,omitempty"`
 }
+
+type CancelOrderItemRequest struct {
+	Reason         string `json:"reason"`
+	MarkOutOfStock bool   `json:"mark_out_of_stock"`
+}
+
 
 type OrderTimelineEvent struct {
 	EventType string    `json:"event_type"`
@@ -86,11 +95,12 @@ type OrderDetailsResponse struct {
 }
 
 type StaffRecentOrder struct {
-	ID          string    `json:"id"`
-	Status      string    `json:"status"`
-	Address     string    `json:"address"`
-	TotalAmount float64   `json:"total_amount"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	Status       string    `json:"status"`
+	CancelReason string    `json:"cancel_reason,omitempty"`
+	Address      string    `json:"address"`
+	TotalAmount  float64   `json:"total_amount"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type StaffStatsResponse struct {
