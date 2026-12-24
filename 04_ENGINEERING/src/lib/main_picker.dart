@@ -8,6 +8,7 @@ import 'picker/models/picker_models.dart';
 import 'picker/screens/picker_profile_tab.dart';
 import 'picker/widgets/picker_order_widgets.dart';
 import 'core/services/realtime_sse_service.dart';
+import 'core/widgets/wolt_toast.dart';
 
 void main() {
   runApp(const DailyFoodPickerApp());
@@ -281,56 +282,14 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
           final newestOrder =
               incomingOrders.isNotEmpty ? incomingOrders.first : null;
 
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                behavior: SnackBarBehavior.floating,
-                margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                duration: const Duration(milliseconds: 1600),
-                backgroundColor: WoltColors.textMain,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                content: Row(
-                  children: [
-                    const Icon(
-                      Icons.inventory_2_rounded,
-                      color: WoltColors.primary,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        newestOrder != null
-                            ? 'Новый заказ ${newestOrder.shortNumber} на сборку!'
-                            : 'Поступил новый заказ на сборку!',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                action: newestOrder != null
-                    ? SnackBarAction(
-                        label: 'Открыть',
-                        textColor: WoltColors.primary,
-                        onPressed: () {
-                          setState(() {
-                            _navIndex = 0;
-                            _selectedTab = 'confirmed';
-                            _selectedOrderId = newestOrder.id;
-                          });
-                        },
-                      )
-                    : null,
-              ),
-            );
+          showWoltToast(
+            context,
+            newestOrder != null
+                ? 'Новый заказ ${newestOrder.shortNumber} на сборку!'
+                : 'Поступил новый заказ на сборку!',
+            icon: Icons.inventory_2_rounded,
+            iconColor: WoltColors.primary,
+          );
         }
       }
 
@@ -344,8 +303,14 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       if (!silent) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        if (!silent) {
+          showWoltToast(
+            context,
+            e.toString().replaceAll('Exception: ', ''),
+            icon: Icons.error_outline,
+            iconColor: WoltColors.statusOffText,
+          );
+        }
       }
     }
   }
@@ -383,8 +348,14 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
       await _loadOrders();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        if (mounted) {
+          showWoltToast(
+            context,
+            e.toString().replaceAll('Exception: ', ''),
+            icon: Icons.error_outline,
+            iconColor: WoltColors.statusOffText,
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _isActionLoading = false);
@@ -552,18 +523,22 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
       );
       await _loadOrders();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Позиция «${item.name}» исключена')),
+        showWoltToast(
+          context,
+          'Позиция «${item.name}» исключена',
+          icon: Icons.check_circle_outline,
+          iconColor: WoltColors.statusReadyText,
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
+        showWoltToast(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
+          icon: Icons.error_outline,
+          iconColor: WoltColors.statusOffText,
         );
       }
-    } finally {
-      if (mounted) setState(() => _isActionLoading = false);
     }
   }
 

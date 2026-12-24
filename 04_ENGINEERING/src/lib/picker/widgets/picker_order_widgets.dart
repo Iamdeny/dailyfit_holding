@@ -228,82 +228,90 @@ class OrderDetailPane extends StatelessWidget {
 
   void _openExcludeSheet(BuildContext context, OrderItemModel item) {
     HapticFeedback.mediumImpact();
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: WoltColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: WoltColors.border,
-                    borderRadius: BorderRadius.circular(4),
+      builder: (ctx) => Dialog(
+        backgroundColor: WoltColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Исключить «${item.name}»?',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      icon: const Icon(Icons.close,
+                          color: WoltColors.textSecondary),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Позиция будет убрана из заказа, а сумма для покупателя пересчитается автоматически.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: WoltColors.textSecondary,
                   ),
                 ),
-              ),
-              Text(
-                'Исключить «${item.name}»?',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                const SizedBox(height: 16),
+                _reasonOption(
+                  ctx: ctx,
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Нет на полке (закончился)',
+                  subtitle: 'Исключить из заказа и снять товар с витрины',
+                  color: const Color(0xFFD92D20),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onExcludeItem?.call(item, 'Нет на полке', true);
+                  },
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Позиция будет убрана из заказа, а сумма для покупателя пересчитается автоматически.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: WoltColors.textSecondary,
+                const SizedBox(height: 8),
+                _reasonOption(
+                  ctx: ctx,
+                  icon: Icons.broken_image_outlined,
+                  title: 'Повреждена упаковка / брак',
+                  subtitle: 'Исключить только из этого заказа',
+                  color: const Color(0xFFB76E00),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onExcludeItem?.call(item, 'Повреждена упаковка', false);
+                  },
                 ),
-              ),
-              const SizedBox(height: 16),
-              _reasonOption(
-                ctx: ctx,
-                icon: Icons.inventory_2_outlined,
-                title: 'Нет на полке (закончился)',
-                subtitle: 'Исключить из заказа и снять товар с витрины',
-                color: const Color(0xFFD92D20),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  onExcludeItem?.call(item, 'Нет на полке', true);
-                },
-              ),
-              const SizedBox(height: 8),
-              _reasonOption(
-                ctx: ctx,
-                icon: Icons.broken_image_outlined,
-                title: 'Повреждена упаковка / брак',
-                subtitle: 'Исключить только из этого заказа',
-                color: const Color(0xFFB76E00),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  onExcludeItem?.call(item, 'Повреждена упаковка', false);
-                },
-              ),
-              const SizedBox(height: 8),
-              _reasonOption(
-                ctx: ctx,
-                icon: Icons.event_busy_outlined,
-                title: 'Истёк срок годности',
-                subtitle: 'Исключить и снять партию с витрины',
-                color: const Color(0xFFD92D20),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  onExcludeItem?.call(item, 'Истёк срок годности', true);
-                },
-              ),
-            ],
+                const SizedBox(height: 8),
+                _reasonOption(
+                  ctx: ctx,
+                  icon: Icons.event_busy_outlined,
+                  title: 'Истёк срок годности',
+                  subtitle: 'Исключить и снять партию с витрины',
+                  color: const Color(0xFFD92D20),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onExcludeItem?.call(item, 'Истёк срок годности', true);
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -718,7 +726,8 @@ class OrderDetailPane extends StatelessWidget {
                 ),
                 if (isPicking &&
                     onExcludeItem != null &&
-                    item.id.isNotEmpty) ...[
+                    item.id.isNotEmpty &&
+                    order.items.where((i) => !i.isCancelled).length > 1) ...[
                   const SizedBox(width: 4),
                   IconButton(
                     tooltip: 'Нет на полке / исключить',

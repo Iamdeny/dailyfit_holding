@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../models/picker_models.dart';
+import '../../core/widgets/wolt_toast.dart';
 
 class PickerProfileTab extends StatelessWidget {
   final String staffPhone;
@@ -131,11 +132,11 @@ class PickerProfileTab extends StatelessWidget {
                   HapticFeedback.heavyImpact();
                   const MethodChannel('dailyfood/alerts')
                       .invokeMethod('newOrderAlert');
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Тестовый сигнал отправлен на терминал'),
-                      duration: Duration(seconds: 2),
-                    ),
+                  showWoltToast(
+                    context,
+                    'Тестовый сигнал отправлен на терминал',
+                    icon: Icons.notifications_active_outlined,
+                    iconColor: WoltColors.primary,
                   );
                 },
               ),
