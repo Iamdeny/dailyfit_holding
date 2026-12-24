@@ -210,7 +210,12 @@ func (w *Worker) processEvent(
 	}
 
 	switch event.EventType {
-	case "order.created":
+		case "order.item_cancelled":
+		return w.handleOrderItemCancelled(
+			ctx,
+			event,)
+
+		case "order.created":
 		return w.handleOrderCreated(
 			ctx,
 			event,
@@ -417,4 +422,16 @@ func calculateBackoff(
 	default:
 		return 1 * time.Minute
 	}
+}
+
+func (w *Worker) handleOrderItemCancelled(
+	ctx context.Context,
+	event repository.Event,
+) error {
+	log.Printf(
+		"processing order.item_cancelled order_id=%s",
+		event.AggregateID,
+	)
+
+	return nil
 }
