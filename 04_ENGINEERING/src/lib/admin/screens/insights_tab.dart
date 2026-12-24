@@ -17,7 +17,7 @@ class InsightsTab extends StatefulWidget {
 class InsightsTabState extends State<InsightsTab> {
   InsightsModel? data;
   String storeFilter = '';
-  int daysFilter = 0; // 0 - Всё время, 1 - Сегодня, 7 - 7 дней, 30 - 30 дней
+  int daysFilter = 1; // По умолчанию показываем сводку за Сегодня (24ч)
   bool isLoading = true;
 
   @override
@@ -33,25 +33,31 @@ class InsightsTabState extends State<InsightsTab> {
         darkStoreId: storeFilter,
         days: daysFilter,
       );
+      if (!mounted) return;
       setState(() {
         data = res;
         isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
-      if (mounted) {
-        showWoltToast(
-          context,
-          e.toString().replaceAll('Exception: ', ''),
-          icon: Icons.error_outline,
-          iconColor: WoltColors.statusOffText,
-        );
-      }
+      showWoltToast(
+        context,
+        e.toString().replaceAll('Exception: ', ''),
+        icon: Icons.error_outline,
+        iconColor: WoltColors.statusOffText,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final maxTopQty = (data != null && data!.topProducts.isNotEmpty)
+        ? data!.topProducts
+            .map((e) => e.quantity)
+            .reduce((a, b) => a > b ? a : b)
+        : 1;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: WoltColors.surface,
@@ -61,30 +67,38 @@ class InsightsTabState extends State<InsightsTab> {
             const Text('Аналитика и сводка',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(width: 16),
-            DropdownButton<String>(
-              value: storeFilter,
-              underline: const SizedBox(),
-              style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: WoltColors.primary),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('Все дарксторы')),
-                ...widget.stores.map(
-                    (s) => DropdownMenuItem(value: s.id, child: Text(s.name))),
-              ],
-              onChanged: (v) {
-                if (v != null) {
-                  setState(() => storeFilter = v);
-                  loadInsights();
-                }
-              },
+            Expanded(
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: storeFilter,
+                  isExpanded: true,
+                  focusColor: Colors.transparent,
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: WoltColors.primary),
+                  items: [
+                    const DropdownMenuItem(
+                        value: '', child: Text('Все дарксторы')),
+                    ...widget.stores.map((s) => DropdownMenuItem(
+                        value: s.id,
+                        child: Text(s.name, overflow: TextOverflow.ellipsis))),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() => storeFilter = v);
+                      loadInsights();
+                    }
+                  },
+                ),
+              ),
             ),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: WoltColors.primary),
+            tooltip: 'Обновить аналитику',
             onPressed: loadInsights,
           ),
           const SizedBox(width: 12),
@@ -98,11 +112,12 @@ class InsightsTabState extends State<InsightsTab> {
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
             child: Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
-                buildPeriodChip('За всё время', 0),
                 buildPeriodChip('Сегодня (24ч)', 1),
                 buildPeriodChip('7 дней', 7),
                 buildPeriodChip('30 дней', 30),
+                buildPeriodChip('За всё время', 0),
               ],
             ),
           ),
@@ -141,13 +156,21 @@ class InsightsTabState extends State<InsightsTab> {
                             accent: WoltColors.primary,
                           ),
                           buildKpiCard(
-                            title: 'Отмены',
+                            title: 'Отмены заказов',
                             value:
                                 '${data!.cancelledCount} (${data!.cancelRatePct.toStringAsFixed(1)}%)',
                             subtitle:
                                 'Сумма отмен: ${data!.cancelledAmount.toStringAsFixed(0)} ₽',
                             icon: Icons.cancel_outlined,
                             accent: WoltColors.statusOffText,
+                          ),
+                          buildKpiCard(
+                            title: 'Исключения при сборке',
+                            value: '${data!.excludedItemsCount} шт.',
+                            subtitle:
+                                'Упущено: ${data!.excludedItemsAmount.toStringAsFixed(0)} ₽',
+                            icon: Icons.remove_shopping_cart_outlined,
+                            accent: const Color(0xFFB76E00),
                           ),
                         ],
                       ),
@@ -177,52 +200,73 @@ class InsightsTabState extends State<InsightsTab> {
                             else
                               ...List.generate(data!.topProducts.length, (idx) {
                                 final item = data!.topProducts[idx];
+                                final ratio = maxTopQty > 0
+                                    ? (item.quantity / maxTopQty)
+                                        .clamp(0.05, 1.0)
+                                    : 0.0;
                                 return Padding(
                                   padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
-                                  child: Row(
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                  child: Column(
                                     children: [
-                                      Container(
-                                        width: 28,
-                                        height: 28,
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: WoltColors.primaryLight,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          '${idx + 1}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: WoltColors.primary,
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 28,
+                                            height: 28,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: WoltColors.primaryLight,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              '${idx + 1}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: WoltColors.primary,
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              item.name,
+                                              style: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600),
+                                            ),
+                                          ),
+                                          Text(
+                                            '${item.quantity} шт',
+                                            style: const TextStyle(
+                                                color: WoltColors.textSecondary,
+                                                fontWeight: FontWeight.w600),
+                                          ),
+                                          const SizedBox(width: 20),
+                                          SizedBox(
+                                            width: 90,
+                                            child: Text(
+                                              '${item.revenue.toStringAsFixed(0)} ₽',
+                                              textAlign: TextAlign.right,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 15),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Text(
-                                          item.name,
-                                          style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                      Text(
-                                        '${item.quantity} шт',
-                                        style: const TextStyle(
-                                            color: WoltColors.textSecondary,
-                                            fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(width: 20),
-                                      SizedBox(
-                                        width: 90,
-                                        child: Text(
-                                          '${item.revenue.toStringAsFixed(0)} ₽',
-                                          textAlign: TextAlign.right,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15),
+                                      const SizedBox(height: 6),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(4),
+                                        child: LinearProgressIndicator(
+                                          value: ratio,
+                                          minHeight: 6,
+                                          backgroundColor:
+                                              WoltColors.background,
+                                          valueColor:
+                                              const AlwaysStoppedAnimation(
+                                                  WoltColors.primary),
                                         ),
                                       ),
                                     ],

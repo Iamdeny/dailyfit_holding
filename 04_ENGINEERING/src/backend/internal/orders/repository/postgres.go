@@ -1946,6 +1946,26 @@ func (r *PostgresRepository) GetAdminInsights(
 		res.CancelRatePct = (float64(res.CancelledCount) / float64(totalOrders)) * 100
 	}
 
+	// Считаем исключенные позиции (упущенная выручка при сборке)
+	err = r.db.QueryRow(
+		ctx,
+		`
+		SELECT
+			COALESCE(SUM(oi.quantity), 0)::int,
+			COALESCE(SUM(oi.total_price), 0)::float8
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		WHERE COALESCE(oi.status, 'active') = 'cancelled'
+		  AND ($1 = '' OR o.dark_store_id::text = $1)
+		  AND ($2 <= 0 OR o.created_at >= NOW() - ($2 * INTERVAL '1 day'))
+		`,
+		darkStoreID,
+		days,
+	).Scan(&res.ExcludedItemsCount, &res.ExcludedItemsAmount)
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := r.db.Query(
 		ctx,
 		`
@@ -1957,6 +1977,7 @@ func (r *PostgresRepository) GetAdminInsights(
 		FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id
 		WHERE o.status <> 'cancelled'
+		  AND COALESCE(oi.status, 'active') = 'active'
 		  AND ($1 = '' OR o.dark_store_id::text = $1)
 		  AND ($2 <= 0 OR o.created_at >= NOW() - ($2 * INTERVAL '1 day'))
 		GROUP BY oi.product_id
@@ -1981,6 +2002,7 @@ func (r *PostgresRepository) GetAdminInsights(
 	}
 	return &res, rows.Err()
 }
+
 
 func (r *PostgresRepository) GetOrderDetails(
 	ctx context.Context,

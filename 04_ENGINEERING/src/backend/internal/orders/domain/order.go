@@ -54,16 +54,19 @@ type TopProductStat struct {
 }
 
 type InsightsResponse struct {
-	DeliveredRevenue float64          `json:"delivered_revenue"`
-	ActiveRevenue    float64          `json:"active_revenue"`
-	DeliveredCount   int              `json:"delivered_count"`
-	ActiveCount      int              `json:"active_count"`
-	CancelledCount   int              `json:"cancelled_count"`
-	CancelledAmount  float64          `json:"cancelled_amount"`
-	AverageCheck     float64          `json:"average_check"`
-	CancelRatePct    float64          `json:"cancel_rate_pct"`
-	TopProducts      []TopProductStat `json:"top_products"`
+	DeliveredRevenue    float64          `json:"delivered_revenue"`
+	ActiveRevenue       float64          `json:"active_revenue"`
+	DeliveredCount      int              `json:"delivered_count"`
+	ActiveCount         int              `json:"active_count"`
+	CancelledCount      int              `json:"cancelled_count"`
+	CancelledAmount     float64          `json:"cancelled_amount"`
+	AverageCheck        float64          `json:"average_check"`
+	CancelRatePct       float64          `json:"cancel_rate_pct"`
+	ExcludedItemsCount  int              `json:"excluded_items_count"`
+	ExcludedItemsAmount float64          `json:"excluded_items_amount"`
+	TopProducts         []TopProductStat `json:"top_products"`
 }
+
 type OrderDetailItem struct {
 	ID           string  `json:"id"`
 	ProductID    string  `json:"product_id"`

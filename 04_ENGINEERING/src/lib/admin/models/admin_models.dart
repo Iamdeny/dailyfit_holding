@@ -277,6 +277,8 @@ class InsightsModel {
   final double cancelledAmount;
   final double averageCheck;
   final double cancelRatePct;
+  final int excludedItemsCount;
+  final double excludedItemsAmount;
   final List<TopProductItem> topProducts;
 
   InsightsModel({
@@ -288,6 +290,8 @@ class InsightsModel {
     required this.cancelledAmount,
     required this.averageCheck,
     required this.cancelRatePct,
+    this.excludedItemsCount = 0,
+    this.excludedItemsAmount = 0.0,
     required this.topProducts,
   });
 
@@ -302,6 +306,9 @@ class InsightsModel {
       cancelledAmount: (json['cancelled_amount'] as num?)?.toDouble() ?? 0.0,
       averageCheck: (json['average_check'] as num?)?.toDouble() ?? 0.0,
       cancelRatePct: (json['cancel_rate_pct'] as num?)?.toDouble() ?? 0.0,
+      excludedItemsCount: (json['excluded_items_count'] as num?)?.toInt() ?? 0,
+      excludedItemsAmount:
+          (json['excluded_items_amount'] as num?)?.toDouble() ?? 0.0,
       topProducts: rawTop
           .map((e) => TopProductItem(
                 name: e['name']?.toString() ?? 'Товар',
