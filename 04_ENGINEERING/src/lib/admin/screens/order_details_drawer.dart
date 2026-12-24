@@ -477,6 +477,7 @@ class OrderDetailsDrawerState extends State<OrderDetailsDrawer> {
                                       ),
                                     ),
                                   ],
+                                ],
                               ),
                             ),
                           );
