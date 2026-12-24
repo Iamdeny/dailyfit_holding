@@ -104,26 +104,180 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
     AdminProductModel p, {
     required bool stop,
   }) async {
-    final targetQty = stop ? 0 : 10;
+    final storeId = widget.selectedStoreId;
+    if (storeId == null) return;
+
+    // Если возвращаем товар из стопа или с паузы (Snooze)
+    if (!stop) {
+      try {
+        if (p.isSnoozed) {
+          await widget.api.snoozeProduct(
+            darkStoreId: storeId,
+            productId: p.id,
+            durationHours: 0,
+          );
+        }
+        final targetQty = p.quantity > 0 ? p.quantity : 10;
+        if (p.quantity <= 0) {
+          await widget.api.setInventory(storeId, p.id, targetQty);
+        }
+        await loadProducts();
+        if (mounted) {
+          showWoltToast(
+            context,
+            '«${p.name}» возвращён в продажу',
+            icon: Icons.check_circle_rounded,
+            iconColor: WoltColors.statusReadyText,
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          showWoltToast(
+            context,
+            e.toString().replaceAll('Exception: ', ''),
+            icon: Icons.error_outline,
+            iconColor: WoltColors.statusOffText,
+          );
+        }
+      }
+      return;
+    }
+
+    // Если ставим на стоп — открываем диалог выбора длительности паузы (Snooze)
+    await showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: WoltColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Пауза: «${p.name}»',
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close,
+                          color: WoltColors.textSecondary),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Товар исчезнет из каталога покупателей и вернётся автоматически по таймеру.',
+                  style:
+                      TextStyle(fontSize: 13, color: WoltColors.textSecondary),
+                ),
+                const SizedBox(height: 16),
+                _snoozeOptionTile(
+                  icon: Icons.timer_outlined,
+                  title: 'На 1 час',
+                  subtitle: 'Приёмка поставки, выпечка или разморозка',
+                  color: const Color(0xFFB76E00),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await _applySnooze(p, hours: 1);
+                  },
+                ),
+                const SizedBox(height: 8),
+                _snoozeOptionTile(
+                  icon: Icons.schedule_outlined,
+                  title: 'На 2 часа',
+                  subtitle: 'Ожидается машина со склада',
+                  color: const Color(0xFFB76E00),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await _applySnooze(p, hours: 2);
+                  },
+                ),
+                const SizedBox(height: 8),
+                _snoozeOptionTile(
+                  icon: Icons.nightlight_round,
+                  title: 'До конца дня (23:00)',
+                  subtitle: 'Вернётся в каталог завтра с утра',
+                  color: WoltColors.primary,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await _applySnooze(p, untilEndOfDay: true);
+                  },
+                ),
+                const SizedBox(height: 8),
+                _snoozeOptionTile(
+                  icon: Icons.block_outlined,
+                  title: 'Бессрочно (остаток 0 шт.)',
+                  subtitle: 'Снять с продажи до ручного пополнения',
+                  color: WoltColors.statusOffText,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      await widget.api.setInventory(storeId, p.id, 0);
+                      await loadProducts();
+                      if (mounted) {
+                        showWoltToast(
+                          context,
+                          '«${p.name}» поставлен на стоп (0 шт)',
+                          icon: Icons.block_rounded,
+                          iconColor: WoltColors.statusOffText,
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        showWoltToast(
+                          context,
+                          e.toString().replaceAll('Exception: ', ''),
+                          icon: Icons.error_outline,
+                          iconColor: WoltColors.statusOffText,
+                        );
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _applySnooze(AdminProductModel p,
+      {int hours = 0, bool untilEndOfDay = false}) async {
+    final storeId = widget.selectedStoreId;
+    if (storeId == null) return;
     try {
-      await widget.api.setInventory(widget.selectedStoreId!, p.id, targetQty);
-      setState(() => p.quantity = targetQty);
+      await widget.api.snoozeProduct(
+        darkStoreId: storeId,
+        productId: p.id,
+        durationHours: hours,
+        untilEndOfDay: untilEndOfDay,
+      );
+      await loadProducts();
       if (mounted) {
         showWoltToast(
           context,
-          stop
-              ? '«${p.name}» поставлен на стоп (0 шт)'
-              : '«${p.name}» снят со стопа (+$targetQty шт)',
-          icon: stop ? Icons.block_rounded : Icons.check_circle_rounded,
-          iconColor:
-              stop ? WoltColors.statusOffText : WoltColors.statusReadyText,
+          untilEndOfDay
+              ? '«${p.name}» на паузе до 23:00'
+              : '«${p.name}» на паузе на $hours ч.',
+          icon: Icons.timer_outlined,
+          iconColor: const Color(0xFFB76E00),
         );
       }
     } catch (e) {
       if (mounted) {
         showWoltToast(
           context,
-          '$e',
+          e.toString().replaceAll('Exception: ', ''),
           icon: Icons.error_outline,
           iconColor: WoltColors.statusOffText,
         );
@@ -131,7 +285,50 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
     }
   }
 
-  int get zeroStockCount => products.where((p) => p.quantity == 0).length;
+  Widget _snoozeOptionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border.all(color: WoltColors.border),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 14)),
+                  Text(subtitle,
+                      style: const TextStyle(
+                          fontSize: 12, color: WoltColors.textSecondary)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right,
+                size: 18, color: WoltColors.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  int get zeroStockCount =>
+      products.where((p) => p.quantity == 0 || p.isSnoozed).length;
+
   int get hiddenCount => products.where((p) => !p.isActive).length;
 
   List<String> get categories {
@@ -155,7 +352,9 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
 
       if (!matchesSearch) return false;
       if (selectedCategory == 'Все') return true;
-      if (selectedCategory.startsWith('В стопе')) return p.quantity == 0;
+      if (selectedCategory.startsWith('В стопе')) {
+        return p.quantity == 0 || p.isSnoozed;
+      }
       if (selectedCategory.startsWith('Скрытые')) return !p.isActive;
       return p.category == selectedCategory;
     }).toList();
@@ -396,7 +595,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                           itemBuilder: (context, index) {
                             final p = visibleList[index];
                             final isSelected = editingProduct?.id == p.id;
-                            final isStopped = p.quantity == 0;
+                            final isStopped = p.quantity == 0 || p.isSnoozed;
 
                             return InkWell(
                               borderRadius: BorderRadius.circular(14),
@@ -589,9 +788,11 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                         color: const Color(0xFFFFF4E5),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
-                        'В стопе',
-                        style: TextStyle(
+                      child: Text(
+                        p.isSnoozed
+                            ? 'Пауза до ${p.snoozedUntil!.hour.toString().padLeft(2, '0')}:${p.snoozedUntil!.minute.toString().padLeft(2, '0')}'
+                            : 'В стопе',
+                        style: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFFB76E00),
                           fontWeight: FontWeight.w600,

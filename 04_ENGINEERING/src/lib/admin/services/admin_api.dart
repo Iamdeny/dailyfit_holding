@@ -116,6 +116,27 @@ class AdminApi {
     }
   }
 
+  Future<void> snoozeProduct({
+    required String darkStoreId,
+    required String productId,
+    int durationHours = 0,
+    bool untilEndOfDay = false,
+  }) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl/admin/dark-stores/$darkStoreId/snooze'),
+      headers: _headers,
+      body: jsonEncode({
+        'product_id': productId,
+        'duration_hours': durationHours,
+        'until_end_of_day': untilEndOfDay,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Ошибка установки паузы: ${res.body}');
+    }
+  }
+
+
   Future<void> updateProduct(AdminProductModel p) async {
     final res = await http.put(
       Uri.parse('$baseUrl/admin/products/${p.id}'),

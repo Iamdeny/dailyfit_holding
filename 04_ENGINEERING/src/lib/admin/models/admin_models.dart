@@ -55,6 +55,7 @@ class AdminProductModel {
   final String imageUrl;
   int quantity;
   final bool isActive;
+  DateTime? snoozedUntil;
 
   AdminProductModel({
     required this.id,
@@ -67,7 +68,11 @@ class AdminProductModel {
     required this.imageUrl,
     required this.quantity,
     required this.isActive,
+    this.snoozedUntil,
   });
+
+  bool get isSnoozed =>
+      snoozedUntil != null && snoozedUntil!.isAfter(DateTime.now());
 
   factory AdminProductModel.fromJson(Map<String, dynamic> json) {
     return AdminProductModel(
@@ -81,6 +86,9 @@ class AdminProductModel {
       imageUrl: json['image_url']?.toString() ?? '',
       quantity: (json['available_quantity'] as num?)?.toInt() ?? 0,
       isActive: json['is_active'] != false,
+      snoozedUntil: json['snoozed_until'] != null
+          ? DateTime.tryParse(json['snoozed_until'].toString())?.toLocal()
+          : null,
     );
   }
 }

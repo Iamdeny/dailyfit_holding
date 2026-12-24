@@ -30,7 +30,6 @@ func corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-
 func NewRouter(
 	authHandler *handlers.AuthHandler,
 	catalogHandler *handlers.CatalogHandler,
@@ -93,10 +92,10 @@ func NewRouter(
 		r.Put("/api/v1/admin/dark-stores/{id}", darkStoreHandler.UpdateAdmin)
 		r.Put("/api/v1/admin/products/{id}", catalogHandler.UpdateProductAdmin)
 
-
 		// Admin Catalog & 1C/CSV Sync
 		r.Get("/api/v1/admin/products", catalogHandler.ListAdminProducts)
 		r.Put("/api/v1/admin/dark-stores/{id}/inventory", catalogHandler.SetInventoryAdmin)
+		r.Put("/api/v1/admin/dark-stores/{id}/snooze", catalogHandler.SetProductSnoozeAdmin)
 		r.Post("/api/v1/admin/sync/bulk", catalogHandler.BulkSyncAdmin)
 
 		// Admin Team & Staff

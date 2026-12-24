@@ -58,7 +58,7 @@ func (h *CatalogHandler) GetProducts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to resolve dark store", http.StatusInternalServerError)
 		return
 	}
-		if darkStore == nil {
+	if darkStore == nil {
 		anyStore, _ := h.darkStoreService.FindNearestAny(r.Context(), latitude, longitude)
 		if anyStore == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{
@@ -84,7 +84,6 @@ func (h *CatalogHandler) GetProducts(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-
 
 	products, err := h.catalogService.GetProducts(r.Context(), darkStore.ID, category)
 	if err != nil {
@@ -213,4 +212,27 @@ func (h *CatalogHandler) BulkSyncAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"synced": count})
+}
+
+func (h *CatalogHandler) SetProductSnoozeAdmin(w http.ResponseWriter, r *http.Request) {
+	if !h.requireAdmin(w, r) {
+		return
+	}
+
+	darkStoreID := chi.URLParam(r, "id")
+	var req domain.SnoozeProductRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if darkStoreID == "" || req.ProductID == "" {
+		writeError(w, http.StatusBadRequest, "dark store id and product id are required")
+		return
+	}
+
+	if err := h.catalogService.SetProductSnooze(r.Context(), darkStoreID, req); err != nil {
+		writeCatalogError(w, "failed to snooze product", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

@@ -12,6 +12,7 @@ type Product struct {
 	AvailableQuantity int     `json:"available_quantity"`
 	IsAvailable       bool    `json:"is_available"`
 	IsActive          bool    `json:"is_active"`
+	SnoozedUntil      *string `json:"snoozed_until,omitempty"`
 }
 
 type UpdateProductRequest struct {
@@ -44,4 +45,10 @@ type BulkSyncRequest struct {
 type UpdateInventoryRequest struct {
 	ProductID string `json:"product_id"`
 	Quantity  int    `json:"quantity"`
+}
+
+type SnoozeProductRequest struct {
+	ProductID     string `json:"product_id"`
+	DurationHours int    `json:"duration_hours"` // 1, 2, 12 (до утра), 0 — снять с паузы
+	UntilEndOfDay bool   `json:"until_end_of_day"`
 }

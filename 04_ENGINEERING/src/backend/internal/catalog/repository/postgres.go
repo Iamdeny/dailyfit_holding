@@ -39,6 +39,7 @@ func (r *PostgresRepository) GetProducts(
 			ON i.product_id = p.id
 			AND i.dark_store_id = $1
 		WHERE p.is_active = TRUE
+			AND (i.snoozed_until IS NULL OR i.snoozed_until <= NOW())
 			AND ($2 = '' OR c.name = $2)
 		ORDER BY p.created_at;
 	`
@@ -90,7 +91,8 @@ func (r *PostgresRepository) GetAdminProducts(ctx context.Context, darkStoreID s
 			p.image_url,
 			COALESCE(c.name, ''),
 			COALESCE(i.quantity, 0) AS total_quantity,
-			p.is_active
+			p.is_active,
+			CASE WHEN i.snoozed_until > NOW() THEN to_char(i.snoozed_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ELSE NULL END
 		FROM products p
 		LEFT JOIN categories c ON c.id = p.category_id
 		LEFT JOIN inventory i ON i.product_id = p.id AND i.dark_store_id = $1
@@ -104,6 +106,7 @@ func (r *PostgresRepository) GetAdminProducts(ctx context.Context, darkStoreID s
 	defer rows.Close()
 
 	products := make([]domain.Product, 0)
+
 	for rows.Next() {
 		var p domain.Product
 		if err := rows.Scan(
@@ -117,12 +120,15 @@ func (r *PostgresRepository) GetAdminProducts(ctx context.Context, darkStoreID s
 			&p.Category,
 			&p.AvailableQuantity,
 			&p.IsActive,
+			&p.SnoozedUntil,
 		); err != nil {
 			return nil, err
 		}
-		p.IsAvailable = p.AvailableQuantity > 0 && p.IsActive
+
+		p.IsAvailable = p.AvailableQuantity > 0 && p.IsActive && p.SnoozedUntil == nil
 		products = append(products, p)
 	}
+
 	return products, rows.Err()
 }
 
@@ -177,7 +183,6 @@ func (r *PostgresRepository) UpdateProduct(ctx context.Context, productID string
 	)
 	return err
 }
-
 
 func (r *PostgresRepository) SetInventory(ctx context.Context, darkStoreID, productID string, quantity int) error {
 	const query = `
@@ -274,4 +279,40 @@ func (r *PostgresRepository) BulkSync(ctx context.Context, req domain.BulkSyncRe
 		return 0, err
 	}
 	return processed, nil
+}
+
+func (r *PostgresRepository) SetProductSnooze(ctx context.Context, darkStoreID string, req domain.SnoozeProductRequest) error {
+	if req.UntilEndOfDay {
+		const qEndOfDay = `
+			INSERT INTO inventory (dark_store_id, product_id, quantity, reserved_quantity, snoozed_until, updated_at)
+			VALUES ($1, $2, 10, 0, (date_trunc('day', NOW() AT TIME ZONE 'Asia/Yakutsk') + INTERVAL '23 hours') AT TIME ZONE 'Asia/Yakutsk', NOW())
+			ON CONFLICT (dark_store_id, product_id)
+			DO UPDATE SET
+				snoozed_until = (date_trunc('day', NOW() AT TIME ZONE 'Asia/Yakutsk') + INTERVAL '23 hours') AT TIME ZONE 'Asia/Yakutsk',
+				updated_at = NOW();
+		`
+		_, err := r.db.Exec(ctx, qEndOfDay, darkStoreID, req.ProductID)
+		return err
+	}
+
+	if req.DurationHours <= 0 {
+		const qClear = `
+			UPDATE inventory
+			SET snoozed_until = NULL, updated_at = NOW()
+			WHERE dark_store_id = $1 AND product_id = $2;
+		`
+		_, err := r.db.Exec(ctx, qClear, darkStoreID, req.ProductID)
+		return err
+	}
+
+	const qHours = `
+		INSERT INTO inventory (dark_store_id, product_id, quantity, reserved_quantity, snoozed_until, updated_at)
+		VALUES ($1, $2, 10, 0, NOW() + ($3 * INTERVAL '1 hour'), NOW())
+		ON CONFLICT (dark_store_id, product_id)
+		DO UPDATE SET
+			snoozed_until = NOW() + ($3 * INTERVAL '1 hour'),
+			updated_at = NOW();
+	`
+	_, err := r.db.Exec(ctx, qHours, darkStoreID, req.ProductID, req.DurationHours)
+	return err
 }

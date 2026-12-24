@@ -508,7 +508,7 @@ func (r *PostgresRepository) CancelOrder(
 		)
 	}
 
-	 	switch status {
+	switch status {
 	case "created",
 		"confirmed",
 		"assembling",
@@ -531,8 +531,6 @@ func (r *PostgresRepository) CancelOrder(
 		)
 	}
 
-
-
 	var itemCount int
 	err = tx.QueryRow(
 		ctx,
@@ -543,7 +541,6 @@ func (r *PostgresRepository) CancelOrder(
 		`,
 		orderID,
 	).Scan(&itemCount)
-
 
 	if err != nil {
 		return nil, err
@@ -573,8 +570,6 @@ func (r *PostgresRepository) CancelOrder(
 		orderID,
 		darkStoreID,
 	)
-
-
 
 	if err != nil {
 		return nil, err
@@ -1119,8 +1114,8 @@ func (r *PostgresRepository) getOrderByID(
 		&order.PickerID,
 		&order.CourierID,
 		&order.CreatedAt,
-  	&order.CustomerPhone,
-  	&order.CustomerName,
+		&order.CustomerPhone,
+		&order.CustomerName,
 	)
 
 	if err != nil {
@@ -1434,7 +1429,7 @@ func (r *PostgresRepository) ListOrders(
 			&order.CourierID,
 			&order.CreatedAt,
 			&order.CustomerPhone,
-  		&order.CustomerName,
+			&order.CustomerName,
 		); err != nil {
 			return nil, err
 		}
@@ -1467,7 +1462,7 @@ func (r *PostgresRepository) loadOrderItems(
 	ctx context.Context,
 	order *domain.Order,
 ) error {
-		rows, err := r.db.Query(
+	rows, err := r.db.Query(
 		ctx,
 		`
 		SELECT
@@ -1495,14 +1490,13 @@ func (r *PostgresRepository) loadOrderItems(
 	for rows.Next() {
 		var item domain.OrderItem
 
-				if err := rows.Scan(
+		if err := rows.Scan(
 			&item.ProductID,
 			&item.ProductName,
 			&item.Quantity,
 		); err != nil {
 			return err
 		}
-
 
 		order.Items = append(
 			order.Items,
@@ -1692,8 +1686,7 @@ func (r *PostgresRepository) ChangeStatus(
 		return nil, err
 	}
 
-
-		if targetStatus == domain.OrderStatusDelivered && current != domain.OrderStatusDelivered {
+	if targetStatus == domain.OrderStatusDelivered && current != domain.OrderStatusDelivered {
 		_, err = tx.Exec(
 			ctx,
 			`
@@ -1901,8 +1894,6 @@ func (r *PostgresRepository) AdminReassignStaff(
 	return r.getOrderByID(ctx, orderID)
 }
 
-
-
 func (r *PostgresRepository) GetAdminInsights(
 	ctx context.Context,
 	darkStoreID string,
@@ -2002,7 +1993,6 @@ func (r *PostgresRepository) GetAdminInsights(
 	}
 	return &res, rows.Err()
 }
-
 
 func (r *PostgresRepository) GetOrderDetails(
 	ctx context.Context,
