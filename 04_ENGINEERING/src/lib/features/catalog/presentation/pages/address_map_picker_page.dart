@@ -48,6 +48,11 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
   String? _statusHint;
   List<Map<String, dynamic>> _suggestions = [];
 
+  bool get _useNativeYandexMap =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   bool _isInsideMirny(double lat, double lon) {
     return lat > 62.48 && lat < 62.62 && lon > 113.88 && lon < 114.08;
   }
@@ -98,7 +103,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
     String? resolvedAddress;
 
     // 1. Нативный геокодер Яндекс MapKit (только на мобильных устройствах)
-    if (!kIsWeb) {
+    if (_useNativeYandexMap) {
       try {
         final (_, resultFuture) = await YandexSearch.searchByPoint(
           point: point,
@@ -225,7 +230,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
 
   Future<void> _moveToPoint(Point target, {double zoom = 17.5}) async {
     setState(() => _center = target);
-    if (!kIsWeb) {
+    if (_useNativeYandexMap) {
       await _mapController?.moveCamera(
         CameraUpdate.newCameraPosition(
           CameraPosition(target: target, zoom: zoom),
@@ -361,9 +366,11 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
               continue;
             }
 
-            final tileUrl = Uri.https(
-              'https://cartocdn.com',
-              '/rastertiles/voyager/$z/$tx/$ty.png',
+            final tileUrl = Uri(
+              scheme: 'https',
+              host: 'server.arcgisonline.com',
+              path:
+                  '/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/$z/$ty/$tx',
             ).toString();
 
             tiles.add(
@@ -374,6 +381,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
                 height: tileSize,
                 child: Image.network(
                   tileUrl,
+                  headers: const {'User-Agent': 'DailyFitHolding/1.0'},
                   fit: BoxFit.cover,
                   errorBuilder: (ctx, err, stack) => Container(
                     color: const Color(0xFFE9EEF5),
@@ -485,7 +493,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (kIsWeb)
+                if (!_useNativeYandexMap)
                   _buildWebMirnyMap()
                 else
                   YandexMap(
