@@ -5,7 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/phone_formatter.dart';
+import '../../../../core/widgets/wolt_toast.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
@@ -59,8 +61,11 @@ class _ProfilePageState extends State<ProfilePage> {
     if (_isRepeating) return;
     final rawItems = (order['items'] as List?) ?? const [];
     if (rawItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Состав заказа недоступен для повтора')),
+      showWoltToast(
+        context,
+        'Состав заказа недоступен для повтора',
+        icon: Icons.info_outline_rounded,
+        iconColor: const Color(0xFFB76E00),
       );
       return;
     }
@@ -97,17 +102,20 @@ class _ProfilePageState extends State<ProfilePage> {
           MaterialPageRoute(builder: (_) => const CartPage()),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content:
-                Text('Товары из этого заказа сейчас закончились на складе'),
-          ),
+        showWoltToast(
+          context,
+          'Товары из этого заказа сейчас закончились на складе',
+          icon: Icons.inventory_2_outlined,
+          iconColor: const Color(0xFFB76E00),
         );
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Не удалось повторить заказ')),
+      showWoltToast(
+        context,
+        'Не удалось повторить заказ',
+        icon: Icons.error_outline_rounded,
+        iconColor: WoltColors.statusOffText,
       );
     } finally {
       if (mounted) setState(() => _isRepeating = false);
@@ -327,7 +335,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          '${total.toInt()} ₽ • $createdAt',
+                                          '${total.toRub()} • $createdAt',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(

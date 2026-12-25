@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/wolt_toast.dart';
 import '../../data/datasources/order_remote_data_source.dart';
 import '../widgets/tracking_stepper.dart';
 
@@ -133,9 +135,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
       await _loadOrderData();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось отменить заказ: $e')),
-        );
+        showWoltErrorToast(context, e);
       }
     } finally {
       if (mounted) setState(() => _isCancelling = false);
@@ -555,7 +555,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                         ),
                                       ),
                                       Text(
-                                        '${((it['total_price'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ₽',
+                                        ((it['total_price'] as num?) ?? 0)
+                                            .toRub(),
                                         style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
@@ -581,7 +582,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                                     ),
                                   ),
                                   Text(
-                                    '${totalAmount.toStringAsFixed(0)} ₽',
+                                    totalAmount.toRub(),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 16,

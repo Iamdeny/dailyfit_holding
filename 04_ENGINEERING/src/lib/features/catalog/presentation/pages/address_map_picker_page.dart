@@ -11,6 +11,7 @@ import 'package:yandex_mapkit/yandex_mapkit.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/widgets/wolt_toast.dart';
 import '../../../dark_store/domain/models/saved_address.dart';
 import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../../dark_store/presentation/bloc/dark_store_event.dart';
@@ -277,8 +278,11 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
   void _saveAndClose() {
     final street = _streetCtrl.text.trim();
     if (street.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Укажите улицу и номер дома')),
+      showWoltToast(
+        context,
+        'Укажите улицу и номер дома',
+        icon: Icons.location_off_outlined,
+        iconColor: const Color(0xFFB76E00),
       );
       return;
     }

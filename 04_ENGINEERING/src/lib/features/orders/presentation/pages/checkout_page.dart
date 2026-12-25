@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/widgets/wolt_toast.dart';
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
@@ -64,8 +65,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
     if (active != null) {
       _selectedAddressId = active.id;
-      _streetController.text =
-          active.streetHouse.isNotEmpty ? active.streetHouse : active.address;
       _streetController.text =
           active.streetHouse.isNotEmpty ? active.streetHouse : active.address;
       _aptController.text = active.apartment;
@@ -139,10 +138,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
     CartState cartState,
   ) async {
     if (_streetController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Укажите улицу и номер дома'),
-        ),
+      showWoltToast(
+        context,
+        'Укажите улицу и номер дома',
+        icon: Icons.location_off_outlined,
+        iconColor: const Color(0xFFB76E00),
       );
       return;
     }
@@ -228,12 +228,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
               }
 
               if (state is OrderFailure) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(state.message),
-                    backgroundColor: WoltColors.statusOffText,
-                  ),
-                );
+                showWoltErrorToast(context, state.message);
               }
             },
             builder: (context, state) {

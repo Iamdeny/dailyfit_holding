@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/wolt_toast.dart';
+
 import '../../../cart/presentation/bloc/cart_bloc.dart';
 import '../../../cart/presentation/bloc/cart_event.dart';
 import '../../../cart/presentation/bloc/cart_state.dart';
@@ -334,19 +337,15 @@ class WoltProductCard extends StatelessWidget {
                                   onTap: () {
                                     if (reachedMax) {
                                       HapticFeedback.lightImpact();
-                                      ScaffoldMessenger.of(context)
-                                          .clearSnackBars();
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                          duration: const Duration(seconds: 2),
-                                          content: Text(
-                                            'На складе осталось всего ${item.availableQuantity} шт.',
-                                          ),
-                                        ),
+                                      showWoltToast(
+                                        context,
+                                        'На складе осталось всего ${item.availableQuantity} шт.',
+                                        icon: Icons.inventory_2_outlined,
+                                        iconColor: const Color(0xFFB76E00),
                                       );
                                       return;
                                     }
+
                                     HapticFeedback.selectionClick();
                                     context
                                         .read<CartBloc>()
@@ -385,7 +384,7 @@ class WoltProductCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${item.price.toInt()} ₽',
+                        item.price.toRub(),
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 16,

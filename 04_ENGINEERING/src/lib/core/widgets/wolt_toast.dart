@@ -18,7 +18,14 @@ void showWoltToast(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         width: isWide ? 380 : null,
-        margin: isWide ? null : const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        margin: isWide
+            ? null
+            : EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                16 + MediaQuery.viewPaddingOf(context).bottom,
+              ),
         duration: duration,
         backgroundColor: WoltColors.textMain,
         elevation: 4,

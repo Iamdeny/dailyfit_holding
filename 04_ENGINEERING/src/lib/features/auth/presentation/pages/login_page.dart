@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/wolt_colors.dart';
 import '../../../../core/widgets/ru_phone_field.dart';
+import '../../../../core/widgets/wolt_toast.dart';
 import '../../../catalog/presentation/pages/catalog_page.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
@@ -47,10 +48,11 @@ class _LoginPageState extends State<LoginPage> {
   void _submit({required bool isRegister}) {
     final digits = RuPhoneField.extractDigits(_phoneController.text);
     if (digits.length != 11) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Введите номер полностью: +7 (914) 000-00-00'),
-        ),
+      showWoltToast(
+        context,
+        'Введите номер полностью: +7 (914) 000-00-00',
+        icon: Icons.phone_android_outlined,
+        iconColor: const Color(0xFFB76E00),
       );
       return;
     }
@@ -76,12 +78,7 @@ class _LoginPageState extends State<LoginPage> {
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is AuthFailure) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message.replaceFirst('Exception: ', '')),
-                backgroundColor: WoltColors.statusOffText,
-              ),
-            );
+            showWoltErrorToast(context, state.message);
           }
         },
         builder: (context, state) {

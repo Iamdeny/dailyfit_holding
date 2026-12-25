@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/wolt_colors.dart';
+import '../../../../core/widgets/wolt_toast.dart';
 import '../../../dark_store/domain/models/saved_address.dart';
+
 import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../../dark_store/presentation/bloc/dark_store_event.dart';
 import '../../../dark_store/presentation/bloc/dark_store_state.dart';
@@ -256,17 +258,23 @@ class SmartHeader extends StatelessWidget {
                   context
                       .read<DarkStoreBloc>()
                       .add(const ResolveDarkStoreRequested());
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      duration: const Duration(seconds: 2),
-                      content: Text(
-                        !isOpen
-                            ? 'Проверяем доступность дарксторов...'
-                            : isBusy
-                                ? '«$storeTitle»: повышенный спрос (+$extraMin мин) • доставка ~$etaMin мин'
-                                : 'Даркстор «$storeTitle» открыт • доставка ~$etaMin мин',
-                      ),
-                    ),
+                  showWoltToast(
+                    context,
+                    !isOpen
+                        ? 'Проверяем доступность дарксторов...'
+                        : isBusy
+                            ? '«$storeTitle»: повышенный спрос (+$extraMin мин) • доставка ~$etaMin мин'
+                            : 'Даркстор «$storeTitle» открыт • доставка ~$etaMin мин',
+                    icon: !isOpen
+                        ? Icons.sync_rounded
+                        : isBusy
+                            ? Icons.local_fire_department_rounded
+                            : Icons.storefront_rounded,
+                    iconColor: !isOpen
+                        ? WoltColors.primary
+                        : isBusy
+                            ? const Color(0xFFD92D20)
+                            : WoltColors.statusReadyText,
                   );
                 },
                 child: Container(
