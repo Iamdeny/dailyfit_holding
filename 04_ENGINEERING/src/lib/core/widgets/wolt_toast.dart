@@ -53,3 +53,14 @@ void showWoltToast(
       ),
     );
 }
+
+void showWoltErrorToast(BuildContext context, Object error) {
+  final cleanMsg = error.toString().replaceFirst('Exception: ', '').trim();
+  showWoltToast(
+    context,
+    cleanMsg.isEmpty ? 'Произошла ошибка' : cleanMsg,
+    icon: Icons.error_outline_rounded,
+    iconColor: WoltColors.statusOffText,
+    duration: const Duration(milliseconds: 2400),
+  );
+}

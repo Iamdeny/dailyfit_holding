@@ -188,24 +188,44 @@ class _CartPageState extends State<CartPage> {
                         final storeName = dsState is DarkStoreLoaded
                             ? dsState.darkStore.name
                             : 'DailyFood Dark Store';
+                        final isBusy = dsState is DarkStoreLoaded &&
+                            dsState.darkStore.isBusyNow;
+                        final etaMin = dsState is DarkStoreLoaded
+                            ? dsState.darkStore.estimatedDeliveryMin
+                            : 15;
+                        final extraMin = dsState is DarkStoreLoaded
+                            ? dsState.darkStore.busyExtraMinutes
+                            : 0;
+
                         return Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: WoltColors.surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: WoltColors.border),
+                            border: Border.all(
+                              color: isBusy
+                                  ? const Color(0xFFB76E00)
+                                      .withValues(alpha: 0.35)
+                                  : WoltColors.border,
+                            ),
                           ),
                           child: Row(
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: WoltColors.primaryLight,
+                                  color: isBusy
+                                      ? const Color(0xFFFFF4E5)
+                                      : WoltColors.primaryLight,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(
-                                  Icons.delivery_dining,
-                                  color: WoltColors.primary,
+                                child: Icon(
+                                  isBusy
+                                      ? Icons.local_fire_department_rounded
+                                      : Icons.delivery_dining,
+                                  color: isBusy
+                                      ? const Color(0xFFD92D20)
+                                      : WoltColors.primary,
                                   size: 22,
                                 ),
                               ),
@@ -222,11 +242,18 @@ class _CartPageState extends State<CartPage> {
                                       ),
                                     ),
                                     const SizedBox(height: 2),
-                                    const Text(
-                                      'Экспресс-доставка ~15–20 мин',
+                                    Text(
+                                      isBusy
+                                          ? 'Повышенный спрос (+$extraMin мин) • ~$etaMin–${etaMin + 5} мин'
+                                          : 'Экспресс-доставка ~$etaMin–${etaMin + 5} мин',
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: WoltColors.textSecondary,
+                                        fontWeight: isBusy
+                                            ? FontWeight.w600
+                                            : FontWeight.normal,
+                                        color: isBusy
+                                            ? const Color(0xFFB76E00)
+                                            : WoltColors.textSecondary,
                                       ),
                                     ),
                                   ],
@@ -238,15 +265,19 @@ class _CartPageState extends State<CartPage> {
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: WoltColors.statusReadyBg,
+                                  color: isBusy
+                                      ? const Color(0xFFFFF4E5)
+                                      : WoltColors.statusReadyBg,
                                   borderRadius: BorderRadius.circular(20),
                                 ),
-                                child: const Text(
-                                  '15 мин',
+                                child: Text(
+                                  '$etaMin мин',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: WoltColors.statusReadyText,
+                                    color: isBusy
+                                        ? const Color(0xFFD92D20)
+                                        : WoltColors.statusReadyText,
                                   ),
                                 ),
                               ),
@@ -255,6 +286,7 @@ class _CartPageState extends State<CartPage> {
                         );
                       },
                     ),
+
                     const SizedBox(height: 12),
                     const SizedBox(height: 12),
                     BlocBuilder<DarkStoreBloc, DarkStoreState>(

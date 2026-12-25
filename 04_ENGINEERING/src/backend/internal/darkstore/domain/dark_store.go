@@ -22,7 +22,6 @@ type SetBusyModeRequest struct {
 	DurationHours int `json:"duration_hours"` // на сколько часов включить (1, 2, 4)
 }
 
-
 type CreateDarkStoreRequest struct {
 	Name                  string  `json:"name"`
 	Address               string  `json:"address"`

@@ -23,8 +23,8 @@ func NewAuthHandler(
 }
 
 type DevLoginRequest struct {
-	Phone string `json:"phone"`
-	Name  string `json:"name"`
+	Phone       string `json:"phone"`
+	Name        string `json:"name"`
 	DesiredRole string `json:"desired_role"`
 }
 

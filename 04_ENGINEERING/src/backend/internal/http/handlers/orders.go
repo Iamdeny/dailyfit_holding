@@ -64,7 +64,6 @@ func (h *OrderHandler) handleServiceError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, err.Error())
 
-
 	}
 }
 
@@ -284,7 +283,7 @@ func (h *OrderHandler) ChangeStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-		h.broker.Publish("order.status_changed", order.ID, order.DarkStoreID)
+	h.broker.Publish("order.status_changed", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -327,7 +326,7 @@ func (h *OrderHandler) AdminReassignStaff(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-		h.broker.Publish("order.updated", order.ID, order.DarkStoreID)
+	h.broker.Publish("order.updated", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -381,7 +380,7 @@ func (h *OrderHandler) GetOrderDetails(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, details)
 }
 
-	func (h *OrderHandler) GetStaffStats(w http.ResponseWriter, r *http.Request) {
+func (h *OrderHandler) GetStaffStats(w http.ResponseWriter, r *http.Request) {
 	role, ok := authmiddleware.Role(r.Context())
 	if !ok || role.String() != "admin" {
 		writeError(w, http.StatusForbidden, "admin role required")
@@ -435,7 +434,7 @@ func (h *OrderHandler) AdminCancelOrderItem(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-		h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
+	h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
 
@@ -494,7 +493,6 @@ func (h *OrderHandler) PickerExcludeOrderItem(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-		h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
+	h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
 }
-

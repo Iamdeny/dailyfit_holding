@@ -3,9 +3,9 @@ package domain
 import "time"
 
 type OrderItem struct {
-	ProductID   string  `json:"product_id"`
-	ProductName string  `json:"product_name"`
-	Quantity  int    `json:"quantity"`
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	Quantity    int    `json:"quantity"`
 }
 
 type CreateOrderRequest struct {
@@ -35,7 +35,6 @@ type Order struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	Items           []OrderItem `json:"items"`
 }
-
 
 type ChangeOrderStatusRequest struct {
 	Status string `json:"status"`
@@ -84,7 +83,6 @@ type CancelOrderItemRequest struct {
 	Reason         string `json:"reason"`
 	MarkOutOfStock bool   `json:"mark_out_of_stock"`
 }
-
 
 type OrderTimelineEvent struct {
 	EventType string    `json:"event_type"`

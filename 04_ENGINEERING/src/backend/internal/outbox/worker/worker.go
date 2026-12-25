@@ -210,12 +210,12 @@ func (w *Worker) processEvent(
 	}
 
 	switch event.EventType {
-		case "order.item_cancelled":
+	case "order.item_cancelled":
 		return w.handleOrderItemCancelled(
 			ctx,
-			event,)
+			event)
 
-		case "order.created":
+	case "order.created":
 		return w.handleOrderCreated(
 			ctx,
 			event,
@@ -243,7 +243,7 @@ func (w *Worker) processEvent(
 		return w.handleOrderPickerAssigned(
 			ctx,
 			event,
-	)
+		)
 
 	case "order.courier_assigned":
 		return w.handleOrderCourierAssigned(
@@ -256,7 +256,6 @@ func (w *Worker) processEvent(
 			ctx,
 			event,
 		)
-
 
 	case "order.delivering":
 		return w.handleOrderDelivering(
@@ -357,14 +356,14 @@ func (w *Worker) handleOrderCourierAssigned(
 }
 
 func (w *Worker) handleOrderStaffReassigned(
-ctx context.Context,
-event repository.Event,
+	ctx context.Context,
+	event repository.Event,
 ) error {
-log.Printf(
-"processing order.staff_reassigned order_id=%s",
-event.AggregateID,
-)
-return nil
+	log.Printf(
+		"processing order.staff_reassigned order_id=%s",
+		event.AggregateID,
+	)
+	return nil
 }
 
 func (w *Worker) handleOrderDelivering(

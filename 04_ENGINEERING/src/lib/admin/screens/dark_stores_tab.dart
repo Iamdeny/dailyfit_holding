@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/time_hm_formatter.dart';
+import '../../core/widgets/wolt_dialogs.dart';
+import '../../core/widgets/wolt_toast.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
-import '../../core/widgets/wolt_toast.dart';
 
 class DarkStoresTab extends StatelessWidget {
   final AdminApi api;
@@ -240,6 +242,87 @@ class DarkStoresTab extends StatelessWidget {
     );
   }
 
+  void openBusyModeDialog(BuildContext context, DarkStoreModel store) {
+    showWoltOptionsDialog(
+      context: context,
+      headerIcon: Icons.local_fire_department_rounded,
+      headerIconColor: const Color(0xFFD92D20),
+      title: 'Режим «Час-пик»: ${store.name}',
+      subtitle:
+          'Используйте при нехватке курьеров или завале на сборке. Время доставки для покупателей увеличится автоматически, а по истечении таймера режим выключится сам.',
+      options: [
+        WoltDialogOption(
+          icon: Icons.local_fire_department_rounded,
+          iconColor: const Color(0xFFB76E00),
+          title: '+15 минут к доставке (на 1 час)',
+          subtitle: 'Небольшая очередь на сборке или 1 свободный курьер',
+          onTap: () => _applyBusyMode(context, store, extraMin: 15, hours: 1),
+        ),
+        WoltDialogOption(
+          icon: Icons.local_fire_department_rounded,
+          iconColor: const Color(0xFFD92D20),
+          title: '+25 минут к доставке (на 2 часа)',
+          subtitle: 'Пиковая нагрузка, не хватает курьеров на линии',
+          onTap: () => _applyBusyMode(context, store, extraMin: 25, hours: 2),
+        ),
+        WoltDialogOption(
+          icon: Icons.local_fire_department_rounded,
+          iconColor: const Color(0xFFD92D20),
+          title: '+35 минут к доставке (на 3 часа)',
+          subtitle: 'Сильный завал / непогода / разгрузка крупной поставки',
+          onTap: () => _applyBusyMode(context, store, extraMin: 35, hours: 3),
+        ),
+      ],
+      footer: store.isBusyNow
+          ? OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: WoltColors.statusReadyText,
+                side: const BorderSide(color: WoltColors.statusReadyText),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              onPressed: () {
+                Navigator.pop(context);
+                _applyBusyMode(context, store, extraMin: 0, hours: 0);
+              },
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              label: const Text('Выключить «Час-пик» (штатный режим)'),
+            )
+          : null,
+    );
+  }
+
+  Future<void> _applyBusyMode(
+    BuildContext context,
+    DarkStoreModel store, {
+    required int extraMin,
+    required int hours,
+  }) async {
+    try {
+      await api.setDarkStoreBusyMode(
+        darkStoreId: store.id,
+        extraMinutes: extraMin,
+        durationHours: hours,
+      );
+      await onChanged();
+      if (context.mounted) {
+        showWoltToast(
+          context,
+          extraMin > 0
+              ? '«Час-пик» включён: +$extraMin мин на $hours ч.'
+              : 'Режим «Час-пик» выключен',
+          icon: extraMin > 0
+              ? Icons.local_fire_department_rounded
+              : Icons.check_circle_outline,
+          iconColor: extraMin > 0
+              ? const Color(0xFFD92D20)
+              : WoltColors.statusReadyText,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) showWoltErrorToast(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -267,22 +350,54 @@ class DarkStoresTab extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final store = stores[index];
+          final isBusy = store.isBusyNow;
+          final busyUntilText = isBusy ? store.busyUntil!.toHm() : '';
           return Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
                 color: WoltColors.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: WoltColors.border)),
+                border: Border.all(
+                  color: isBusy
+                      ? const Color(0xFFD92D20).withValues(alpha: 0.5)
+                      : WoltColors.border,
+                )),
             child: Row(
               children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                          '${store.name} (${store.isActive ? "Открыт" : "Закрыт"})',
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold)),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${store.name} (${store.isActive ? "Открыт" : "Закрыт"})',
+                              style: const TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          if (isBusy) ...[
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: WoltColors.statusOffBg,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Час-пик: +${store.busyExtraMinutes} мин до $busyUntilText',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: WoltColors.statusOffText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 4),
                       Text(
                           '${store.address} • Радиус: ${store.deliveryRadiusM} м • Режим: ${store.openTime}–${store.closeTime} • Бесплатно от ${store.freeDeliveryThreshold.toInt()} ₽',
@@ -291,6 +406,24 @@ class DarkStoresTab extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: isBusy
+                        ? WoltColors.statusOffText
+                        : const Color(0xFFB76E00),
+                    side: BorderSide(
+                      color: isBusy
+                          ? WoltColors.statusOffText
+                          : const Color(0xFFB76E00),
+                    ),
+                  ),
+                  onPressed: () => openBusyModeDialog(context, store),
+                  icon:
+                      const Icon(Icons.local_fire_department_rounded, size: 18),
+                  label: Text(isBusy ? 'Час-пик ВКЛ' : 'Час-пик'),
+                ),
+                const SizedBox(width: 12),
                 Switch(
                   value: store.isActive,
                   activeThumbColor: WoltColors.primary,

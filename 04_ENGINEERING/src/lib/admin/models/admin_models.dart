@@ -9,6 +9,8 @@ class DarkStoreModel {
   final String openTime;
   final String closeTime;
   final double freeDeliveryThreshold;
+  final int busyExtraMinutes;
+  final DateTime? busyUntil;
 
   DarkStoreModel({
     required this.id,
@@ -21,7 +23,14 @@ class DarkStoreModel {
     this.openTime = '08:00',
     this.closeTime = '23:00',
     this.freeDeliveryThreshold = 1000.0,
+    this.busyExtraMinutes = 0,
+    this.busyUntil,
   });
+
+  bool get isBusyNow =>
+      busyExtraMinutes > 0 &&
+      busyUntil != null &&
+      busyUntil!.isAfter(DateTime.now());
 
   factory DarkStoreModel.fromJson(Map<String, dynamic> json) {
     return DarkStoreModel(
@@ -40,6 +49,10 @@ class DarkStoreModel {
           : '23:00',
       freeDeliveryThreshold:
           (json['free_delivery_threshold'] as num?)?.toDouble() ?? 1000.0,
+      busyExtraMinutes: (json['busy_extra_minutes'] as num?)?.toInt() ?? 0,
+      busyUntil: json['busy_until'] != null
+          ? DateTime.tryParse(json['busy_until'].toString())?.toLocal()
+          : null,
     );
   }
 }

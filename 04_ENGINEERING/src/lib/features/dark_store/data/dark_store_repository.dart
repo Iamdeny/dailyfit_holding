@@ -29,6 +29,22 @@ class DarkStoreRepository {
     final response = await client.get(uri);
 
     if (response.statusCode == 404) {
+      try {
+        final errJson = jsonDecode(response.body) as Map<String, dynamic>;
+        final reason = errJson['reason']?.toString() ?? '';
+        final msg = errJson['message']?.toString() ?? '';
+        if (reason == 'paused') {
+          throw Exception('Даркстор временно закрыт');
+        }
+        if (reason == 'closed') {
+          throw Exception(
+              msg.isNotEmpty ? msg : 'Даркстор сейчас закрыт по расписанию');
+        }
+      } catch (e) {
+        if (e is Exception && e.toString().contains('Даркстор')) {
+          rethrow;
+        }
+      }
       throw Exception(
         'По этому адресу доставка недоступна',
       );

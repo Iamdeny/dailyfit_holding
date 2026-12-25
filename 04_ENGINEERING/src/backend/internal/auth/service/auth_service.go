@@ -27,7 +27,6 @@ type DevRegisterRequest struct {
 	DesiredRole string `json:"desired_role"`
 }
 
-
 func NewAuthService(
 	repository Repository,
 	jwtManager *jwt.Manager,

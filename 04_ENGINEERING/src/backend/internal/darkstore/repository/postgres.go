@@ -25,7 +25,6 @@ func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{db: db}
 }
 
-
 func (r *PostgresRepository) FindNearest(ctx context.Context, latitude, longitude float64) (*domain.DarkStore, error) {
 	const query = `
 		WITH user_point AS (
@@ -139,8 +138,6 @@ func (r *PostgresRepository) FindNearestAny(ctx context.Context, latitude, longi
 	return &store, nil
 }
 
-
-
 func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, error) {
 	const query = `
 		SELECT
@@ -182,7 +179,7 @@ func (r *PostgresRepository) ListAll(ctx context.Context) ([]*domain.DarkStore, 
 			&s.CloseTime,
 			&s.FreeDeliveryThreshold,
 			&s.IsBusy,
-						&s.BusyExtraMinutes,
+			&s.BusyExtraMinutes,
 			&s.BusyUntil,
 		); err != nil {
 			return nil, err
@@ -319,7 +316,7 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, req domain.U
 	if err == pgx.ErrNoRows {
 		return nil, ErrDarkStoreNotFound
 	}
-		if err != nil {
+	if err != nil {
 		return nil, err
 	}
 	return &s, nil
@@ -359,4 +356,3 @@ func (r *PostgresRepository) SetBusyMode(ctx context.Context, id string, req dom
 	}
 	return nil
 }
-

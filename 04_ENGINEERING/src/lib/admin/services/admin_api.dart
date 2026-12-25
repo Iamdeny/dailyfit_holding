@@ -88,7 +88,25 @@ class AdminApi {
       }),
     );
     if (res.statusCode != 200) {
-      throw Exception('Ошибка обновления склада: ${res.body}');
+      throw Exception('Ошибка обновления даркстора: ${res.body}');
+    }
+  }
+
+  Future<void> setDarkStoreBusyMode({
+    required String darkStoreId,
+    required int extraMinutes,
+    required int durationHours,
+  }) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl/admin/dark-stores/$darkStoreId/busy-mode'),
+      headers: _headers,
+      body: jsonEncode({
+        'extra_minutes': extraMinutes,
+        'duration_hours': durationHours,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Ошибка переключения режима Час-пик: ${res.body}');
     }
   }
 
@@ -135,7 +153,6 @@ class AdminApi {
       throw Exception('Ошибка установки паузы: ${res.body}');
     }
   }
-
 
   Future<void> updateProduct(AdminProductModel p) async {
     final res = await http.put(

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/wolt_colors.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/widgets/wolt_dialogs.dart';
+import '../../core/widgets/wolt_toast.dart';
 import '../models/admin_models.dart';
 import '../services/admin_api.dart';
 import '../widgets/inline_stock_field.dart';
 import '../widgets/product_dialogs.dart';
 import '../widgets/product_editor_drawer.dart';
-import '../../core/widgets/wolt_toast.dart';
 
 class WoltCatalogTab extends StatefulWidget {
   final AdminApi api;
@@ -143,111 +145,60 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
       return;
     }
 
-    // Если ставим на стоп — открываем диалог выбора длительности паузы (Snooze)
-    await showDialog(
+    // Если ставим на стоп — открываем единый диалог выбора длительности паузы (Snooze)
+    await showWoltOptionsDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: WoltColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Пауза: «${p.name}»',
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close,
-                          color: WoltColors.textSecondary),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Товар исчезнет из каталога покупателей и вернётся автоматически по таймеру.',
-                  style:
-                      TextStyle(fontSize: 13, color: WoltColors.textSecondary),
-                ),
-                const SizedBox(height: 16),
-                _snoozeOptionTile(
-                  icon: Icons.timer_outlined,
-                  title: 'На 1 час',
-                  subtitle: 'Приёмка поставки, выпечка или разморозка',
-                  color: const Color(0xFFB76E00),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _applySnooze(p, hours: 1);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _snoozeOptionTile(
-                  icon: Icons.schedule_outlined,
-                  title: 'На 2 часа',
-                  subtitle: 'Ожидается машина со склада',
-                  color: const Color(0xFFB76E00),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _applySnooze(p, hours: 2);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _snoozeOptionTile(
-                  icon: Icons.nightlight_round,
-                  title: 'До конца дня (23:00)',
-                  subtitle: 'Вернётся в каталог завтра с утра',
-                  color: WoltColors.primary,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _applySnooze(p, untilEndOfDay: true);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _snoozeOptionTile(
-                  icon: Icons.block_outlined,
-                  title: 'Бессрочно (остаток 0 шт.)',
-                  subtitle: 'Снять с продажи до ручного пополнения',
-                  color: WoltColors.statusOffText,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    try {
-                      await widget.api.setInventory(storeId, p.id, 0);
-                      await loadProducts();
-                      if (mounted) {
-                        showWoltToast(
-                          context,
-                          '«${p.name}» поставлен на стоп (0 шт)',
-                          icon: Icons.block_rounded,
-                          iconColor: WoltColors.statusOffText,
-                        );
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        showWoltToast(
-                          context,
-                          e.toString().replaceAll('Exception: ', ''),
-                          icon: Icons.error_outline,
-                          iconColor: WoltColors.statusOffText,
-                        );
-                      }
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
+      maxWidth: 420,
+      headerIcon: Icons.timer_outlined,
+      headerIconColor: const Color(0xFFB76E00),
+      title: 'Пауза: «${p.name}»',
+      subtitle:
+          'Товар исчезнет из каталога покупателей и вернётся автоматически по таймеру.',
+      options: [
+        WoltDialogOption(
+          icon: Icons.timer_outlined,
+          iconColor: const Color(0xFFB76E00),
+          title: 'На 1 час',
+          subtitle: 'Приёмка поставки, выпечка или разморозка',
+          onTap: () => _applySnooze(p, hours: 1),
         ),
-      ),
+        WoltDialogOption(
+          icon: Icons.schedule_outlined,
+          iconColor: const Color(0xFFB76E00),
+          title: 'На 2 часа',
+          subtitle: 'Ожидается машина со склада',
+          onTap: () => _applySnooze(p, hours: 2),
+        ),
+        WoltDialogOption(
+          icon: Icons.nightlight_round,
+          iconColor: WoltColors.primary,
+          title: 'До конца дня (23:00)',
+          subtitle: 'Вернётся в каталог завтра с утра',
+          onTap: () => _applySnooze(p, untilEndOfDay: true),
+        ),
+        WoltDialogOption(
+          icon: Icons.block_outlined,
+          iconColor: WoltColors.statusOffText,
+          title: 'Бессрочно (остаток 0 шт.)',
+          subtitle: 'Снять с продажи до ручного пополнения',
+          onTap: () async {
+            try {
+              await widget.api.setInventory(storeId, p.id, 0);
+              await loadProducts();
+              if (mounted) {
+                showWoltToast(
+                  context,
+                  '«${p.name}» поставлен на стоп (0 шт)',
+                  icon: Icons.block_rounded,
+                  iconColor: WoltColors.statusOffText,
+                );
+              }
+            } catch (e) {
+              if (mounted) showWoltErrorToast(context, e);
+            }
+          },
+        ),
+      ],
     );
   }
 
@@ -274,56 +225,8 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
         );
       }
     } catch (e) {
-      if (mounted) {
-        showWoltToast(
-          context,
-          e.toString().replaceAll('Exception: ', ''),
-          icon: Icons.error_outline,
-          iconColor: WoltColors.statusOffText,
-        );
-      }
+      if (mounted) showWoltErrorToast(context, e);
     }
-  }
-
-  Widget _snoozeOptionTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          border: Border.all(color: WoltColors.border),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 14)),
-                  Text(subtitle,
-                      style: const TextStyle(
-                          fontSize: 12, color: WoltColors.textSecondary)),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right,
-                size: 18, color: WoltColors.textSecondary),
-          ],
-        ),
-      ),
-    );
   }
 
   int get zeroStockCount =>
@@ -407,6 +310,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                   const SizedBox(width: 10),
                   DropdownButton<String>(
                     value: widget.selectedStoreId,
+                    focusColor: Colors.transparent,
                     underline: const SizedBox(),
                     style: const TextStyle(
                       fontSize: 17,
@@ -624,7 +528,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                                     Expanded(
                                       flex: 2,
                                       child: Text(
-                                        '${p.price.toStringAsFixed(0)} ₽',
+                                        p.price.toRub(),
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600,
@@ -790,7 +694,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                       ),
                       child: Text(
                         p.isSnoozed
-                            ? 'Пауза до ${p.snoozedUntil!.hour.toString().padLeft(2, '0')}:${p.snoozedUntil!.minute.toString().padLeft(2, '0')}'
+                            ? 'Пауза до ${p.snoozedUntil!.toHm()}'
                             : 'В стопе',
                         style: const TextStyle(
                           fontSize: 11,

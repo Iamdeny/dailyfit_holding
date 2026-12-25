@@ -86,13 +86,12 @@ func NewRouter(
 		r.Post("/api/v1/orders/{id}/status", orderHandler.ChangeStatus)
 		r.Post("/api/v1/picker/orders/{id}/items/{itemId}/exclude", orderHandler.PickerExcludeOrderItem)
 
-			// Admin Dark Stores
+		// Admin Dark Stores
 		r.Get("/api/v1/admin/dark-stores", darkStoreHandler.ListAdmin)
 		r.Post("/api/v1/admin/dark-stores", darkStoreHandler.CreateAdmin)
 		r.Put("/api/v1/admin/dark-stores/{id}", darkStoreHandler.UpdateAdmin)
 		r.Put("/api/v1/admin/dark-stores/{id}/busy-mode", darkStoreHandler.SetBusyModeAdmin)
 		r.Put("/api/v1/admin/products/{id}", catalogHandler.UpdateProductAdmin)
-
 
 		// Admin Catalog & 1C/CSV Sync
 		r.Get("/api/v1/admin/products", catalogHandler.ListAdminProducts)

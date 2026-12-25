@@ -74,7 +74,7 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
         listeners: [
           BlocListener<DarkStoreBloc, DarkStoreState>(
             listener: (context, dsState) {
-              if (dsState is DarkStoreLoaded) {
+              if (dsState is DarkStoreLoaded || dsState is DarkStoreError) {
                 context
                     .read<CatalogBloc>()
                     .add(SilentRefreshCatalogRequested());
@@ -202,28 +202,31 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                         }
 
                         if (state is CatalogError) {
-                          final raw = state.message;
+                          final dsState = context.watch<DarkStoreBloc>().state;
+                          final raw = dsState is DarkStoreError
+                              ? '${dsState.message} ${state.message}'
+                              : state.message;
                           String title = 'Даркстор временно недоступен';
                           String subtitle =
                               'Сейчас мы не можем принять заказ по этому адресу. Попробуйте обновить страницу позже.';
                           IconData icon = Icons.nightlight_round;
 
-                          if (raw.contains('недоступна') ||
-                              raw.contains('вне зоны')) {
-                            title = 'Адрес вне зоны доставки';
-                            subtitle =
-                                'К сожалению, этот адрес пока за пределами радиуса доставки наших дарксторов. Выберите другой адрес в шапке выше.';
-                            icon = Icons.location_off_outlined;
-                          } else if (raw.contains('паузе')) {
+                          if (raw.contains('паузе')) {
                             title = 'Приём заказов временно на паузе';
                             subtitle =
                                 'Склад временно приостановил приём заказов из-за высокой нагрузки. Попробуйте через несколько минут.';
                             icon = Icons.pause_circle_outline;
                           } else if (raw.contains('закрыт')) {
-                            title = 'Даркстор сейчас закрыт';
+                            title = 'Даркстор временно закрыт';
                             subtitle =
-                                'Мы отдыхаем и вернёмся к работе по расписанию. Вы можете проверить режим работы в шапке выше или обновить позже.';
+                                'Склад сейчас не принимает заказы. Как только даркстор снова откроется, витрина обновится автоматически.';
                             icon = Icons.schedule;
+                          } else if (raw.contains('недоступна') ||
+                              raw.contains('вне зоны')) {
+                            title = 'Адрес вне зоны доставки';
+                            subtitle =
+                                'К сожалению, этот адрес пока за пределами радиуса доставки наших дарксторов. Выберите другой адрес в шапке выше.';
+                            icon = Icons.location_off_outlined;
                           }
 
                           return RefreshIndicator(

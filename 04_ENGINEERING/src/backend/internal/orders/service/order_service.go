@@ -16,7 +16,7 @@ type Repository interface {
 		request domain.CreateOrderRequest,
 	) (*domain.Order, error)
 
-		CancelOrderItem(
+	CancelOrderItem(
 		ctx context.Context,
 		orderID string,
 		itemID string,
@@ -25,20 +25,18 @@ type Repository interface {
 		markOutOfStock bool,
 	) (*domain.Order, error)
 
-
 	GetOrderDetails(
-		ctx context.Context, 
-		orderID string, 
-		actorUserID string, 
+		ctx context.Context,
+		orderID string,
+		actorUserID string,
 		actorRole domain.ActorRole,
-		) (*domain.OrderDetailsResponse, error)
-
+	) (*domain.OrderDetailsResponse, error)
 
 	GetAdminInsights(
-		ctx context.Context, 
-		darkStoreID string, 
+		ctx context.Context,
+		darkStoreID string,
 		days int,
-		) (*domain.InsightsResponse, error)
+	) (*domain.InsightsResponse, error)
 
 	CancelOrder(
 		ctx context.Context,
@@ -81,21 +79,20 @@ type Repository interface {
 		orderID string,
 		courierID string,
 	) (*domain.Order, error)
-	
+
 	AdminReassignStaff(
 		ctx context.Context,
 		orderID string,
 		pickerID *string,
 		courierID *string,
-		) (*domain.Order, error)
-		
+	) (*domain.Order, error)
+
 	GetStaffStats(
-		ctx context.Context, 
+		ctx context.Context,
 		staffID string,
-		) (*domain.StaffStatsResponse, error)
-		
-	}
-		
+	) (*domain.StaffStatsResponse, error)
+}
+
 type OrderService struct {
 	repo Repository
 }

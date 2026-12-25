@@ -15,7 +15,6 @@ type Repository interface {
 	SetBusyMode(ctx context.Context, id string, req domain.SetBusyModeRequest) error
 }
 
-
 type DarkStoreService struct {
 	repository Repository
 }

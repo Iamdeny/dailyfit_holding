@@ -173,15 +173,24 @@ class SmartHeader extends StatelessWidget {
           ? state.activeAddress
           : (state is DarkStoreError ? state.activeAddress : null);
       final bool isOpen = state is DarkStoreLoaded;
+      final bool isStoreClosed = state is DarkStoreError &&
+          state.message.toLowerCase().contains('закрыт');
+      final bool isBusy = state is DarkStoreLoaded && state.darkStore.isBusyNow;
+      final int etaMin =
+          state is DarkStoreLoaded ? state.darkStore.estimatedDeliveryMin : 15;
+      final int extraMin =
+          state is DarkStoreLoaded ? state.darkStore.busyExtraMinutes : 0;
       final String closeTime =
           state is DarkStoreLoaded ? state.darkStore.closeTime : '';
       final String storeTitle =
           state is DarkStoreLoaded ? state.darkStore.name : '';
       final String badgeText = !isOpen
-          ? 'Недоступен'
-          : (closeTime.isNotEmpty
-              ? 'До $closeTime • ~15 мин'
-              : 'Открыт • ~15 мин');
+          ? (isStoreClosed ? 'Закрыт' : 'Недоступен')
+          : isBusy
+              ? 'Час-пик • ~$etaMin мин'
+              : (closeTime.isNotEmpty
+                  ? 'До $closeTime • ~$etaMin мин'
+                  : 'Открыт • ~$etaMin мин');
 
       String addressText = 'Определение адреса...';
       if (activeAddr != null) {
@@ -189,7 +198,7 @@ class SmartHeader extends StatelessWidget {
       } else if (state is DarkStoreLoaded) {
         addressText = '${state.darkStore.name} • Выберите адрес';
       } else if (state is DarkStoreError) {
-        addressText = 'Укажите адрес доставки';
+        addressText = isStoreClosed ? state.message : 'Укажите адрес доставки';
       }
 
       return Column(
@@ -251,9 +260,11 @@ class SmartHeader extends StatelessWidget {
                     SnackBar(
                       duration: const Duration(seconds: 2),
                       content: Text(
-                        isOpen
-                            ? 'Даркстор «$storeTitle» открыт • доставка ~15 мин'
-                            : 'Проверяем доступность дарксторов...',
+                        !isOpen
+                            ? 'Проверяем доступность дарксторов...'
+                            : isBusy
+                                ? '«$storeTitle»: повышенный спрос (+$extraMin мин) • доставка ~$etaMin мин'
+                                : 'Даркстор «$storeTitle» открыт • доставка ~$etaMin мин',
                       ),
                     ),
                   );
@@ -262,32 +273,41 @@ class SmartHeader extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: isOpen
-                        ? const Color(0xFFE6F7ED)
-                        : const Color(0xFFFFF4E5),
+                    color: !isOpen || isBusy
+                        ? const Color(0xFFFFF4E5)
+                        : const Color(0xFFE6F7ED),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: isOpen
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFFB76E00),
-                          shape: BoxShape.circle,
+                      if (isBusy)
+                        const Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 14,
+                          color: Color(0xFFD92D20),
+                        )
+                      else
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isOpen
+                                ? const Color(0xFF16A34A)
+                                : const Color(0xFFB76E00),
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
                       const SizedBox(width: 6),
                       Text(
                         badgeText,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: isOpen
-                              ? const Color(0xFF15803D)
-                              : const Color(0xFFB76E00),
+                          color: !isOpen
+                              ? const Color(0xFFB76E00)
+                              : isBusy
+                                  ? const Color(0xFFD92D20)
+                                  : const Color(0xFF15803D),
                         ),
                       ),
                     ],
@@ -296,6 +316,39 @@ class SmartHeader extends StatelessWidget {
               ),
             ],
           ),
+          if (isBusy) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4E5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFFB76E00).withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 18,
+                    color: Color(0xFFD92D20),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Повышенный спрос: время доставки увеличено на +$extraMin мин (~$etaMin мин)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF9A3412),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
         ],
       );

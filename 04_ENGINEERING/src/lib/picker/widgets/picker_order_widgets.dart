@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
+import '../../core/widgets/wolt_dialogs.dart';
 import '../models/picker_models.dart';
 
 class SlaTimerBadge extends StatefulWidget {
@@ -228,155 +229,35 @@ class OrderDetailPane extends StatelessWidget {
 
   void _openExcludeSheet(BuildContext context, OrderItemModel item) {
     HapticFeedback.mediumImpact();
-    showDialog(
+    showWoltOptionsDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: WoltColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+      maxWidth: 460,
+      title: 'Исключить «${item.name}»?',
+      subtitle:
+          'Позиция будет убрана из заказа, а сумма для покупателя пересчитается автоматически.',
+      options: [
+        WoltDialogOption(
+          icon: Icons.inventory_2_outlined,
+          iconColor: const Color(0xFFD92D20),
+          title: 'Нет на полке (закончился)',
+          subtitle: 'Исключить из заказа и снять товар с витрины',
+          onTap: () => onExcludeItem?.call(item, 'Нет на полке', true),
         ),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Исключить «${item.name}»?',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: const Icon(Icons.close,
-                          color: WoltColors.textSecondary),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Позиция будет убрана из заказа, а сумма для покупателя пересчитается автоматически.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: WoltColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _reasonOption(
-                  ctx: ctx,
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Нет на полке (закончился)',
-                  subtitle: 'Исключить из заказа и снять товар с витрины',
-                  color: const Color(0xFFD92D20),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onExcludeItem?.call(item, 'Нет на полке', true);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _reasonOption(
-                  ctx: ctx,
-                  icon: Icons.broken_image_outlined,
-                  title: 'Повреждена упаковка / брак',
-                  subtitle: 'Исключить только из этого заказа',
-                  color: const Color(0xFFB76E00),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onExcludeItem?.call(item, 'Повреждена упаковка', false);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _reasonOption(
-                  ctx: ctx,
-                  icon: Icons.event_busy_outlined,
-                  title: 'Истёк срок годности',
-                  subtitle: 'Исключить и снять партию с витрины',
-                  color: const Color(0xFFD92D20),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onExcludeItem?.call(item, 'Истёк срок годности', true);
-                  },
-                ),
-              ],
-            ),
-          ),
+        WoltDialogOption(
+          icon: Icons.broken_image_outlined,
+          iconColor: const Color(0xFFB76E00),
+          title: 'Повреждена упаковка / брак',
+          subtitle: 'Исключить только из этого заказа',
+          onTap: () => onExcludeItem?.call(item, 'Повреждена упаковка', false),
         ),
-      ),
-    );
-  }
-
-  Widget _reasonOption({
-    required BuildContext ctx,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: WoltColors.background,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 20, color: color),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: WoltColors.textMain,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: WoltColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: WoltColors.textSecondary,
-              ),
-            ],
-          ),
+        WoltDialogOption(
+          icon: Icons.event_busy_outlined,
+          iconColor: const Color(0xFFD92D20),
+          title: 'Истёк срок годности',
+          subtitle: 'Исключить и снять партию с витрины',
+          onTap: () => onExcludeItem?.call(item, 'Истёк срок годности', true),
         ),
-      ),
+      ],
     );
   }
 

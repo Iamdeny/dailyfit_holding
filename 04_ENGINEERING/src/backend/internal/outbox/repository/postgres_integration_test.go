@@ -962,188 +962,188 @@ func TestIntegrationRecoverStaleEventMaxAttempts(
 // -------------------------------------------------------------
 
 func TestIntegrationOldWorkerCannotPublishAfterRecovery(t *testing.T) {
-pool := integrationDB(t)
+	pool := integrationDB(t)
 
-ctx, cancel := context.WithTimeout(
-context.Background(),
-20*time.Second,
-)
-defer cancel()
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		20*time.Second,
+	)
+	defer cancel()
 
-eventID := insertPendingEvent(t, ctx, pool)
+	eventID := insertPendingEvent(t, ctx, pool)
 
-t.Cleanup(func() {
-cleanupIntegrationEvent(
-t,
-context.Background(),
-pool,
-eventID,
-)
-})
+	t.Cleanup(func() {
+		cleanupIntegrationEvent(
+			t,
+			context.Background(),
+			pool,
+			eventID,
+		)
+	})
 
-repo := NewPostgresRepository(pool)
+	repo := NewPostgresRepository(pool)
 
-eventsA, err := repo.ClaimPendingEvents(ctx, 1)
-if err != nil {
-t.Fatalf("worker A claim failed: %v", err)
-}
+	eventsA, err := repo.ClaimPendingEvents(ctx, 1)
+	if err != nil {
+		t.Fatalf("worker A claim failed: %v", err)
+	}
 
-if len(eventsA) != 1 {
-t.Fatalf("worker A expected 1 event, got %d", len(eventsA))
-}
+	if len(eventsA) != 1 {
+		t.Fatalf("worker A expected 1 event, got %d", len(eventsA))
+	}
 
-tokenA := eventsA[0].LockToken
+	tokenA := eventsA[0].LockToken
 
-if tokenA == "" {
-t.Fatal("worker A received empty lock_token")
-}
+	if tokenA == "" {
+		t.Fatal("worker A received empty lock_token")
+	}
 
-_, err = pool.Exec(
-ctx,
-`
+	_, err = pool.Exec(
+		ctx,
+		`
 UPDATE outbox_events
 SET locked_at = NOW() - INTERVAL '10 minutes'
 WHERE id = $1
 `,
-eventID,
-)
-if err != nil {
-t.Fatalf("make event stale: %v", err)
-}
+		eventID,
+	)
+	if err != nil {
+		t.Fatalf("make event stale: %v", err)
+	}
 
-err = repo.RecoverStaleEvents(
-ctx,
-1*time.Minute,
-10,
-)
-if err != nil {
-t.Fatalf("recover stale event failed: %v", err)
-}
+	err = repo.RecoverStaleEvents(
+		ctx,
+		1*time.Minute,
+		10,
+	)
+	if err != nil {
+		t.Fatalf("recover stale event failed: %v", err)
+	}
 
-var status string
+	var status string
 
-err = pool.QueryRow(
-ctx,
-`
+	err = pool.QueryRow(
+		ctx,
+		`
 SELECT status
 FROM outbox_events
 WHERE id = $1
 `,
-eventID,
-).Scan(&status)
-if err != nil {
-t.Fatalf("read recovered status: %v", err)
-}
+		eventID,
+	).Scan(&status)
+	if err != nil {
+		t.Fatalf("read recovered status: %v", err)
+	}
 
-if status != "pending" {
-t.Fatalf(
-"after recovery status=%q, expected pending",
-status,
-)
-}
+	if status != "pending" {
+		t.Fatalf(
+			"after recovery status=%q, expected pending",
+			status,
+		)
+	}
 
-eventsB, err := repo.ClaimPendingEvents(ctx, 1)
-if err != nil {
-t.Fatalf("worker B claim failed: %v", err)
-}
+	eventsB, err := repo.ClaimPendingEvents(ctx, 1)
+	if err != nil {
+		t.Fatalf("worker B claim failed: %v", err)
+	}
 
-if len(eventsB) != 1 {
-t.Fatalf("worker B expected 1 event, got %d", len(eventsB))
-}
+	if len(eventsB) != 1 {
+		t.Fatalf("worker B expected 1 event, got %d", len(eventsB))
+	}
 
-tokenB := eventsB[0].LockToken
+	tokenB := eventsB[0].LockToken
 
-if tokenB == "" {
-t.Fatal("worker B received empty lock_token")
-}
+	if tokenB == "" {
+		t.Fatal("worker B received empty lock_token")
+	}
 
-if tokenA == tokenB {
-t.Fatal("worker B reused worker A lock_token")
-}
+	if tokenA == tokenB {
+		t.Fatal("worker B reused worker A lock_token")
+	}
 
-err = repo.MarkPublished(
-ctx,
-eventID,
-tokenA,
-)
-if err == nil {
-t.Fatal(
-"old worker was able to publish recovered event",
-)
-}
+	err = repo.MarkPublished(
+		ctx,
+		eventID,
+		tokenA,
+	)
+	if err == nil {
+		t.Fatal(
+			"old worker was able to publish recovered event",
+		)
+	}
 
-var (
-actualStatus string
-actualToken  string
-)
+	var (
+		actualStatus string
+		actualToken  string
+	)
 
-err = pool.QueryRow(
-ctx,
-`
+	err = pool.QueryRow(
+		ctx,
+		`
 SELECT
 status,
 COALESCE(lock_token::text, '')
 FROM outbox_events
 WHERE id = $1
 `,
-eventID,
-).Scan(
-&actualStatus,
-&actualToken,
-)
-if err != nil {
-t.Fatalf(
-"read event after old worker publish attempt: %v",
-err,
-)
-}
+		eventID,
+	).Scan(
+		&actualStatus,
+		&actualToken,
+	)
+	if err != nil {
+		t.Fatalf(
+			"read event after old worker publish attempt: %v",
+			err,
+		)
+	}
 
-if actualStatus != "processing" {
-t.Fatalf(
-"status after old worker attempt=%q, expected processing",
-actualStatus,
-)
-}
+	if actualStatus != "processing" {
+		t.Fatalf(
+			"status after old worker attempt=%q, expected processing",
+			actualStatus,
+		)
+	}
 
-if actualToken != tokenB {
-t.Fatalf(
-"lock_token after old worker attempt=%q, expected %q",
-actualToken,
-tokenB,
-)
-}
+	if actualToken != tokenB {
+		t.Fatalf(
+			"lock_token after old worker attempt=%q, expected %q",
+			actualToken,
+			tokenB,
+		)
+	}
 
-err = repo.MarkPublished(
-ctx,
-eventID,
-tokenB,
-)
-if err != nil {
-t.Fatalf(
-"current worker failed to publish: %v",
-err,
-)
-}
+	err = repo.MarkPublished(
+		ctx,
+		eventID,
+		tokenB,
+	)
+	if err != nil {
+		t.Fatalf(
+			"current worker failed to publish: %v",
+			err,
+		)
+	}
 
-err = pool.QueryRow(
-ctx,
-`
+	err = pool.QueryRow(
+		ctx,
+		`
 SELECT status
 FROM outbox_events
 WHERE id = $1
 `,
-eventID,
-).Scan(&actualStatus)
-if err != nil {
-t.Fatalf("read final event status: %v", err)
-}
+		eventID,
+	).Scan(&actualStatus)
+	if err != nil {
+		t.Fatalf("read final event status: %v", err)
+	}
 
-if actualStatus != "published" {
-t.Fatalf(
-"final status=%q, expected published",
-actualStatus,
-)
-}
+	if actualStatus != "published" {
+		t.Fatalf(
+			"final status=%q, expected published",
+			actualStatus,
+		)
+	}
 }
 
 // -------------------------------------------------------------
@@ -1151,166 +1151,166 @@ actualStatus,
 // -------------------------------------------------------------
 
 func TestIntegrationOldWorkerCannotMarkFailedAfterRecovery(t *testing.T) {
-pool := integrationDB(t)
+	pool := integrationDB(t)
 
-ctx, cancel := context.WithTimeout(
-context.Background(),
-20*time.Second,
-)
-defer cancel()
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		20*time.Second,
+	)
+	defer cancel()
 
-eventID := insertPendingEvent(t, ctx, pool)
+	eventID := insertPendingEvent(t, ctx, pool)
 
-t.Cleanup(func() {
-cleanupIntegrationEvent(
-t,
-context.Background(),
-pool,
-eventID,
-)
-})
+	t.Cleanup(func() {
+		cleanupIntegrationEvent(
+			t,
+			context.Background(),
+			pool,
+			eventID,
+		)
+	})
 
-repo := NewPostgresRepository(pool)
+	repo := NewPostgresRepository(pool)
 
-eventsA, err := repo.ClaimPendingEvents(ctx, 1)
-if err != nil {
-t.Fatalf("worker A claim failed: %v", err)
-}
+	eventsA, err := repo.ClaimPendingEvents(ctx, 1)
+	if err != nil {
+		t.Fatalf("worker A claim failed: %v", err)
+	}
 
-if len(eventsA) != 1 {
-t.Fatalf("worker A expected 1 event, got %d", len(eventsA))
-}
+	if len(eventsA) != 1 {
+		t.Fatalf("worker A expected 1 event, got %d", len(eventsA))
+	}
 
-tokenA := eventsA[0].LockToken
+	tokenA := eventsA[0].LockToken
 
-if tokenA == "" {
-t.Fatal("worker A received empty lock_token")
-}
+	if tokenA == "" {
+		t.Fatal("worker A received empty lock_token")
+	}
 
-_, err = pool.Exec(
-ctx,
-`
+	_, err = pool.Exec(
+		ctx,
+		`
 UPDATE outbox_events
 SET locked_at = NOW() - INTERVAL '10 minutes'
 WHERE id = $1
 `,
-eventID,
-)
-if err != nil {
-t.Fatalf("make event stale: %v", err)
-}
+		eventID,
+	)
+	if err != nil {
+		t.Fatalf("make event stale: %v", err)
+	}
 
-err = repo.RecoverStaleEvents(
-ctx,
-1*time.Minute,
-10,
-)
-if err != nil {
-t.Fatalf("recover stale event failed: %v", err)
-}
+	err = repo.RecoverStaleEvents(
+		ctx,
+		1*time.Minute,
+		10,
+	)
+	if err != nil {
+		t.Fatalf("recover stale event failed: %v", err)
+	}
 
-eventsB, err := repo.ClaimPendingEvents(ctx, 1)
-if err != nil {
-t.Fatalf("worker B claim failed: %v", err)
-}
+	eventsB, err := repo.ClaimPendingEvents(ctx, 1)
+	if err != nil {
+		t.Fatalf("worker B claim failed: %v", err)
+	}
 
-if len(eventsB) != 1 {
-t.Fatalf("worker B expected 1 event, got %d", len(eventsB))
-}
+	if len(eventsB) != 1 {
+		t.Fatalf("worker B expected 1 event, got %d", len(eventsB))
+	}
 
-tokenB := eventsB[0].LockToken
+	tokenB := eventsB[0].LockToken
 
-if tokenB == "" {
-t.Fatal("worker B received empty lock_token")
-}
+	if tokenB == "" {
+		t.Fatal("worker B received empty lock_token")
+	}
 
-if tokenA == tokenB {
-t.Fatal("worker B reused worker A lock_token")
-}
+	if tokenA == tokenB {
+		t.Fatal("worker B reused worker A lock_token")
+	}
 
-err = repo.MarkFailed(
-ctx,
-eventID,
-tokenA,
-errors.New("old worker failure"),
-1*time.Second,
-)
-if err == nil {
-t.Fatal(
-"old worker was able to mark recovered event failed",
-)
-}
+	err = repo.MarkFailed(
+		ctx,
+		eventID,
+		tokenA,
+		errors.New("old worker failure"),
+		1*time.Second,
+	)
+	if err == nil {
+		t.Fatal(
+			"old worker was able to mark recovered event failed",
+		)
+	}
 
-var (
-actualStatus string
-actualToken  string
-)
+	var (
+		actualStatus string
+		actualToken  string
+	)
 
-err = pool.QueryRow(
-ctx,
-`
+	err = pool.QueryRow(
+		ctx,
+		`
 SELECT
 status,
 COALESCE(lock_token::text, '')
 FROM outbox_events
 WHERE id = $1
 `,
-eventID,
-).Scan(
-&actualStatus,
-&actualToken,
-)
-if err != nil {
-t.Fatalf(
-"read event after old worker MarkFailed attempt: %v",
-err,
-)
-}
+		eventID,
+	).Scan(
+		&actualStatus,
+		&actualToken,
+	)
+	if err != nil {
+		t.Fatalf(
+			"read event after old worker MarkFailed attempt: %v",
+			err,
+		)
+	}
 
-if actualStatus != "processing" {
-t.Fatalf(
-"status after old worker MarkFailed=%q, expected processing",
-actualStatus,
-)
-}
+	if actualStatus != "processing" {
+		t.Fatalf(
+			"status after old worker MarkFailed=%q, expected processing",
+			actualStatus,
+		)
+	}
 
-if actualToken != tokenB {
-t.Fatalf(
-"lock_token after old worker MarkFailed=%q, expected %q",
-actualToken,
-tokenB,
-)
-}
+	if actualToken != tokenB {
+		t.Fatalf(
+			"lock_token after old worker MarkFailed=%q, expected %q",
+			actualToken,
+			tokenB,
+		)
+	}
 
-err = repo.MarkPublished(
-ctx,
-eventID,
-tokenB,
-)
-if err != nil {
-t.Fatalf(
-"worker B MarkPublished failed: %v",
-err,
-)
-}
+	err = repo.MarkPublished(
+		ctx,
+		eventID,
+		tokenB,
+	)
+	if err != nil {
+		t.Fatalf(
+			"worker B MarkPublished failed: %v",
+			err,
+		)
+	}
 
-err = pool.QueryRow(
-ctx,
-`
+	err = pool.QueryRow(
+		ctx,
+		`
 SELECT status
 FROM outbox_events
 WHERE id = $1
 `,
-eventID,
-).Scan(&actualStatus)
-if err != nil {
-t.Fatalf("read final status: %v", err)
-}
+		eventID,
+	).Scan(&actualStatus)
+	if err != nil {
+		t.Fatalf("read final status: %v", err)
+	}
 
-if actualStatus != "published" {
-t.Fatalf(
-"final status=%q, expected published",
-actualStatus,
-)
-}
+	if actualStatus != "published" {
+		t.Fatalf(
+			"final status=%q, expected published",
+			actualStatus,
+		)
+	}
 }

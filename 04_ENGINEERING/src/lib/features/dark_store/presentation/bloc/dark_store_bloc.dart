@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/services/location_service.dart';
+import '../../../../core/services/realtime_sse_service.dart';
 import '../../data/dark_store_repository.dart';
 import '../../domain/models/saved_address.dart';
 import 'dark_store_event.dart';
@@ -12,6 +14,7 @@ import 'package:flutter/foundation.dart';
 class DarkStoreBloc extends Bloc<DarkStoreEvent, DarkStoreState> {
   final LocationService locationService;
   final DarkStoreRepository repository;
+  RealtimeSseService? _sse;
 
   static const double _mirnyLat = 62.5477;
   static const double _mirnyLon = 113.9809;
@@ -26,6 +29,27 @@ class DarkStoreBloc extends Bloc<DarkStoreEvent, DarkStoreState> {
     on<AddSavedAddressRequested>(_onAddAddress);
     on<SelectSavedAddressRequested>(_onSelectAddress);
     on<DeleteSavedAddressRequested>(_onDeleteAddress);
+
+    _sse = RealtimeSseService(
+      streamUrl: '${repository.baseUrl}/api/v1/events/stream',
+      onEvent: (event) {
+        if (event.type == 'dark_store.updated') {
+          final current = state;
+          if (current is DarkStoreLoaded &&
+              event.darkStoreId.isNotEmpty &&
+              current.darkStore.id != event.darkStoreId) {
+            return;
+          }
+          add(const ResolveDarkStoreRequested());
+        }
+      },
+    )..start();
+  }
+
+  @override
+  Future<void> close() {
+    _sse?.dispose();
+    return super.close();
   }
 
   List<SavedAddress> get _currentSaved {

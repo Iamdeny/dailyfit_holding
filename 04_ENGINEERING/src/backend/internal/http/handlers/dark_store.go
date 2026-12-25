@@ -158,7 +158,7 @@ func (h *DarkStoreHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-			store, err := h.service.Update(r.Context(), id, req)
+	store, err := h.service.Update(r.Context(), id, req)
 	if err != nil {
 		if errors.Is(err, repository.ErrDarkStoreNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
@@ -174,8 +174,6 @@ func (h *DarkStoreHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, store)
 }
-
-
 
 func (h *DarkStoreHandler) SetBusyModeAdmin(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
@@ -194,7 +192,7 @@ func (h *DarkStoreHandler) SetBusyModeAdmin(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-		if err := h.service.SetBusyMode(r.Context(), id, req); err != nil {
+	if err := h.service.SetBusyMode(r.Context(), id, req); err != nil {
 		if errors.Is(err, repository.ErrDarkStoreNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
@@ -209,5 +207,3 @@ func (h *DarkStoreHandler) SetBusyModeAdmin(w http.ResponseWriter, r *http.Reque
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
-
-
