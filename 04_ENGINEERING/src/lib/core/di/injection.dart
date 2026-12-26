@@ -121,5 +121,6 @@ Future<void> initDependencies() async {
       locationService: getIt<LocationService>(),
       repository: getIt<DarkStoreRepository>(),
     ),
+    dispose: (bloc) => bloc.close(),
   );
 }

@@ -161,8 +161,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
             if (state is Authenticated) {
               final user = state.user;
-              final savedName =
-                  user.userMetadata?['name']?.toString().trim() ?? '';
+              final savedName = user.name.trim();
               if (savedName.isNotEmpty) {
                 displayName = savedName;
               }

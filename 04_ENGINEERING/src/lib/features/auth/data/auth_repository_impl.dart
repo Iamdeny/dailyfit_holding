@@ -1,20 +1,20 @@
 import 'package:dio/dio.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/phone_formatter.dart';
+import '../domain/app_user.dart';
 import '../domain/auth_repository.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final ApiClient apiClient;
-  User? _currentUser;
+  AppUser? _currentUser;
 
   AuthRepositoryImpl({required this.apiClient});
 
   @override
-  User? get currentUser => _currentUser;
+  AppUser? get currentUser => _currentUser;
 
-  Future<User?> _authenticate(
+  Future<AppUser?> _authenticate(
     String endpoint,
     String rawPhone, {
     String name = '',
@@ -39,14 +39,15 @@ class AuthRepositoryImpl implements AuthRepository {
 
       apiClient.accessToken = token;
 
-      _currentUser = User(
+      _currentUser = AppUser(
         id: userJson['id']?.toString() ?? phone,
         phone: userJson['phone']?.toString() ?? phone,
-        appMetadata: {'role': userJson['role'] ?? 'customer'},
-        userMetadata: userJson,
-        aud: 'authenticated',
-        createdAt: userJson['created_at']?.toString() ??
-            DateTime.now().toIso8601String(),
+        name: userJson['name']?.toString() ?? '',
+        role: userJson['role']?.toString() ?? 'customer',
+        createdAt: DateTime.tryParse(
+              userJson['created_at']?.toString() ?? '',
+            ) ??
+            DateTime.now(),
       );
 
       return _currentUser;
@@ -61,12 +62,12 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<User?> signIn({required String email, required String password}) {
+  Future<AppUser?> signIn({required String email, required String password}) {
     return _authenticate('/api/v1/auth/dev/login', email);
   }
 
   @override
-  Future<User?> signUp({required String email, required String password}) {
+  Future<AppUser?> signUp({required String email, required String password}) {
     return _authenticate(
       '/api/v1/auth/dev/register',
       email,

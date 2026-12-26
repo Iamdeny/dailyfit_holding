@@ -44,6 +44,7 @@ class RealtimeSseService {
       request.headers['Cache-Control'] = 'no-cache';
 
       final response = await _client!.send(request);
+      if (_disposed) return;
       if (response.statusCode != 200) {
         _scheduleReconnect();
         return;
