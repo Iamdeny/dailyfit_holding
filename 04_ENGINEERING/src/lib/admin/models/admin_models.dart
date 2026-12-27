@@ -68,6 +68,7 @@ class AdminProductModel {
   final String imageUrl;
   int quantity;
   final bool isActive;
+  final int reservedQuantity;
   DateTime? snoozedUntil;
 
   AdminProductModel({
@@ -81,11 +82,14 @@ class AdminProductModel {
     required this.imageUrl,
     required this.quantity,
     required this.isActive,
+    this.reservedQuantity = 0,
     this.snoozedUntil,
   });
 
   bool get isSnoozed =>
       snoozedUntil != null && snoozedUntil!.isAfter(DateTime.now());
+
+  int get freeQuantity => (quantity - reservedQuantity).clamp(0, 999999);
 
   factory AdminProductModel.fromJson(Map<String, dynamic> json) {
     return AdminProductModel(
@@ -98,6 +102,7 @@ class AdminProductModel {
       price: (json['price'] as num?)?.toDouble() ?? 0.0,
       imageUrl: json['image_url']?.toString() ?? '',
       quantity: (json['available_quantity'] as num?)?.toInt() ?? 0,
+      reservedQuantity: (json['reserved_quantity'] as num?)?.toInt() ?? 0,
       isActive: json['is_active'] != false,
       snoozedUntil: json['snoozed_until'] != null
           ? DateTime.tryParse(json['snoozed_until'].toString())?.toLocal()

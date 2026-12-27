@@ -230,7 +230,7 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
   }
 
   int get zeroStockCount =>
-      products.where((p) => p.quantity == 0 || p.isSnoozed).length;
+      products.where((p) => p.freeQuantity == 0 || p.isSnoozed).length;
 
   int get hiddenCount => products.where((p) => !p.isActive).length;
 
@@ -256,8 +256,9 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
       if (!matchesSearch) return false;
       if (selectedCategory == 'Все') return true;
       if (selectedCategory.startsWith('В стопе')) {
-        return p.quantity == 0 || p.isSnoozed;
+        return p.freeQuantity == 0 || p.isSnoozed;
       }
+
       if (selectedCategory.startsWith('Скрытые')) return !p.isActive;
       return p.category == selectedCategory;
     }).toList();
@@ -268,11 +269,11 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
     if (parsed == null || parsed < 0 || parsed == p.quantity) return;
     try {
       await widget.api.setInventory(widget.selectedStoreId!, p.id, parsed);
-      setState(() => p.quantity = parsed);
+      await loadProducts();
       if (mounted) {
         showWoltToast(
           context,
-          'Остаток «${p.name}» обновлен: $parsed шт',
+          'Остаток «${p.name}» обновлен',
         );
       }
     } catch (e) {
@@ -499,7 +500,8 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                           itemBuilder: (context, index) {
                             final p = visibleList[index];
                             final isSelected = editingProduct?.id == p.id;
-                            final isStopped = p.quantity == 0 || p.isSnoozed;
+                            final isStopped =
+                                p.freeQuantity == 0 || p.isSnoozed;
 
                             return InkWell(
                               borderRadius: BorderRadius.circular(14),
@@ -583,11 +585,31 @@ class WoltCatalogTabState extends State<WoltCatalogTab> {
                                     const SizedBox(width: 8),
                                     SizedBox(
                                       width: 120,
-                                      child: InlineStockField(
-                                        key: ValueKey('${p.id}-${p.quantity}'),
-                                        initialQty: p.quantity,
-                                        onSubmitted: (val) =>
-                                            saveInlineQty(p, val),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          InlineStockField(
+                                            key: ValueKey(
+                                                '${p.id}-${p.quantity}'),
+                                            initialQty: p.quantity,
+                                            onSubmitted: (val) =>
+                                                saveInlineQty(p, val),
+                                          ),
+                                          if (p.reservedQuantity > 0) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Резерв: ${p.reservedQuantity} • Своб: ${p.freeQuantity}',
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: p.freeQuantity == 0
+                                                    ? WoltColors.statusOffText
+                                                    : const Color(0xFFB76E00),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
                                     ),
                                     IconButton(

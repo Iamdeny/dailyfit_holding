@@ -91,6 +91,7 @@ func (r *PostgresRepository) GetAdminProducts(ctx context.Context, darkStoreID s
 			p.image_url,
 			COALESCE(c.name, ''),
 			COALESCE(i.quantity, 0) AS total_quantity,
+			COALESCE(i.reserved_quantity, 0) AS reserved_quantity,
 			p.is_active,
 			CASE WHEN i.snoozed_until > NOW() THEN to_char(i.snoozed_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ELSE NULL END
 		FROM products p
@@ -119,13 +120,14 @@ func (r *PostgresRepository) GetAdminProducts(ctx context.Context, darkStoreID s
 			&p.ImageURL,
 			&p.Category,
 			&p.AvailableQuantity,
+			&p.ReservedQuantity,
 			&p.IsActive,
 			&p.SnoozedUntil,
 		); err != nil {
 			return nil, err
 		}
 
-		p.IsAvailable = p.AvailableQuantity > 0 && p.IsActive && p.SnoozedUntil == nil
+		p.IsAvailable = (p.AvailableQuantity-p.ReservedQuantity) > 0 && p.IsActive && p.SnoozedUntil == nil
 		products = append(products, p)
 	}
 

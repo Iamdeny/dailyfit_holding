@@ -10,6 +10,7 @@ type Product struct {
 	ImageURL          string  `json:"image_url"`
 	Category          string  `json:"category"`
 	AvailableQuantity int     `json:"available_quantity"`
+	ReservedQuantity  int     `json:"reserved_quantity"`
 	IsAvailable       bool    `json:"is_available"`
 	IsActive          bool    `json:"is_active"`
 	SnoozedUntil      *string `json:"snoozed_until,omitempty"`
