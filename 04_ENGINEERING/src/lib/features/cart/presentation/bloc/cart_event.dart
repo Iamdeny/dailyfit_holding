@@ -2,6 +2,8 @@ import '../../../catalog/domain/models/food_item.dart';
 
 abstract class CartEvent {}
 
+class LoadSavedCart extends CartEvent {}
+
 class AddFoodToCart extends CartEvent {
   final FoodItem foodItem;
   AddFoodToCart(this.foodItem);

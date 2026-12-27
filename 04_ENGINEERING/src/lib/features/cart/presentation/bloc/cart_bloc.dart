@@ -1,16 +1,35 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../data/datasources/cart_local_data_source.dart';
 import '../../domain/models/cart_item.dart';
 import 'cart_event.dart';
 import 'cart_state.dart';
 
 class CartBloc extends Bloc<CartEvent, CartState> {
-  CartBloc() : super(const CartState()) {
+  final CartLocalDataSource _localDataSource;
+
+  CartBloc({CartLocalDataSource? localDataSource})
+      : _localDataSource = localDataSource ?? CartLocalDataSource(),
+        super(const CartState()) {
+    on<LoadSavedCart>(_onLoadSavedCart);
     on<AddFoodToCart>(_onAddToCart);
     on<RemoveFoodFromCart>(_onRemoveFromCart);
     on<UpdateQuantity>(_onUpdateQuantity);
     on<ClearCart>(_onClearCart);
     on<SyncCartStock>(_onSyncCartStock);
+
+    add(LoadSavedCart());
+  }
+
+  Future<void> _onLoadSavedCart(
+    LoadSavedCart event,
+    Emitter<CartState> emit,
+  ) async {
+    final savedItems = await _localDataSource.loadCart();
+    if (state.items.isEmpty && savedItems.isNotEmpty) {
+      emit(CartState(items: savedItems));
+    }
   }
 
   void _onAddToCart(AddFoodToCart event, Emitter<CartState> emit) {
@@ -32,12 +51,14 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     }
 
     emit(CartState(items: updatedItems));
+    unawaited(_localDataSource.saveCart(updatedItems));
   }
 
   void _onRemoveFromCart(RemoveFoodFromCart event, Emitter<CartState> emit) {
     final updatedItems =
         state.items.where((i) => i.foodItem.id != event.foodId).toList();
     emit(CartState(items: updatedItems));
+    unawaited(_localDataSource.saveCart(updatedItems));
   }
 
   void _onUpdateQuantity(UpdateQuantity event, Emitter<CartState> emit) {
@@ -58,6 +79,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     }).toList();
 
     emit(CartState(items: updatedItems));
+    unawaited(_localDataSource.saveCart(updatedItems));
   }
 
   void _onSyncCartStock(SyncCartStock event, Emitter<CartState> emit) {
@@ -82,9 +104,11 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     }
 
     emit(CartState(items: updatedItems));
+    unawaited(_localDataSource.saveCart(updatedItems));
   }
 
   void _onClearCart(ClearCart event, Emitter<CartState> emit) {
     emit(const CartState(items: []));
+    unawaited(_localDataSource.clearCart());
   }
 }
