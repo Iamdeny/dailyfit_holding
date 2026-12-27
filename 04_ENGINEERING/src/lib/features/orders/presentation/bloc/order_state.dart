@@ -1,5 +1,5 @@
 import '../../data/datasources/order_remote_data_source.dart';
-import '../../domain/models/order_model.dart';
+import '../../data/models/order_model.dart';
 
 abstract class OrderState {}
 

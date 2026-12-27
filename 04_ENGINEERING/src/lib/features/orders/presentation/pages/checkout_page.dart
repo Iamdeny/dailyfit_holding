@@ -14,7 +14,7 @@ import '../../../dark_store/domain/models/saved_address.dart';
 import '../../../dark_store/presentation/bloc/dark_store_bloc.dart';
 import '../../../dark_store/presentation/bloc/dark_store_event.dart';
 import '../../../dark_store/presentation/bloc/dark_store_state.dart';
-import '../../domain/models/order_model.dart';
+import '../../data/models/order_model.dart';
 import '../bloc/order_bloc.dart';
 import '../bloc/order_event.dart';
 import '../bloc/order_state.dart';

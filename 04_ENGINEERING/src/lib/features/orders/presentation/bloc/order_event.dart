@@ -1,5 +1,5 @@
 import '../../../cart/domain/models/cart_item.dart';
-import '../../domain/models/order_model.dart';
+import '../../data/models/order_model.dart';
 
 abstract class OrderEvent {}
 

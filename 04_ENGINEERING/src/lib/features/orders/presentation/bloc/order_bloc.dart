@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/datasources/order_remote_data_source.dart';
-import '../../domain/models/order_model.dart';
+import '../../data/models/order_model.dart';
 import 'order_event.dart';
 import 'order_state.dart';
 
