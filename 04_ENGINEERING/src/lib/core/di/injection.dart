@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
+import '../config/app_config.dart';
 
 import '../../core/network/api_client.dart';
 import '../../features/auth/data/auth_repository_impl.dart';
@@ -29,8 +30,7 @@ Future<void> initDependencies() async {
   // ---------------------------------------------------------------------------
   getIt.registerSingleton<ApiClient>(
     ApiClient(
-      baseUrl:
-          'http://127.0.0.1:8080', // 10.0.2.2 для эмулятора Android (или local IP)
+      baseUrl: AppConfig.apiBaseUrl,
       getDarkStoreId: () {
         if (getIt.isRegistered<DarkStoreBloc>()) {
           final s = getIt<DarkStoreBloc>().state;
@@ -115,7 +115,7 @@ Future<void> initDependencies() async {
   // Dark Store
   // ---------------------------------------------------------------------------
   getIt.registerLazySingleton<DarkStoreRepository>(
-    () => DarkStoreRepository(baseUrl: 'http://127.0.0.1:8080'),
+    () => DarkStoreRepository(baseUrl: AppConfig.apiHost),
   );
 
   getIt.registerLazySingleton<DarkStoreBloc>(

@@ -1,9 +1,10 @@
+import '../../core/config/app_config.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/admin_models.dart';
 
 class AdminApi {
-  static const String baseUrl = 'http://localhost:8080/api/v1';
+  static String get baseUrl => AppConfig.apiBaseUrl;
   String? token;
 
   Map<String, String> get _headers => {

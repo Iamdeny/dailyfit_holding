@@ -1,3 +1,4 @@
+import '../../core/config/app_config.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
@@ -94,7 +95,8 @@ class CourierOrder {
 }
 
 class CourierApi {
-  static const String baseUrl = 'http://localhost:8080/api/v1';
+  static String get baseUrl => AppConfig.apiBaseUrl;
+
   String? token;
   String courierName = '';
   String courierPhone = '';

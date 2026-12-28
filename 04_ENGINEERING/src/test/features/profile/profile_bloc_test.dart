@@ -1,3 +1,5 @@
+// ignore_for_file: prefer_const_constructors
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dailyfood/features/cart/data/datasources/cart_local_data_source.dart';
 import 'package:dailyfood/features/cart/domain/models/cart_item.dart';
@@ -66,10 +68,7 @@ void main() {
         'status': 'delivered',
         'total_amount': 375,
         'items': [
-          {
-            'product_id': 'prod-milk',
-            'quantity': 3
-          }, // запросили 3, на складе только 2
+          {'product_id': 'prod-milk', 'quantity': 3},
         ],
       },
     ];
@@ -81,7 +80,6 @@ void main() {
       cartBloc: cartBloc,
     );
 
-    // 1. Проверяем загрузку истории заказов и подсчёт купленных товаров
     profileBloc.add(const LoadProfileOrders());
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
@@ -89,7 +87,6 @@ void main() {
     expect(profileBloc.state.orders.length, 1);
     expect(profileBloc.state.uniqueBoughtCount, 1);
 
-    // 2. Проверяем повтор заказа с учётом реального остатка на складе (2 из 3)
     profileBloc.add(RepeatProfileOrder(ordersStub.first));
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
