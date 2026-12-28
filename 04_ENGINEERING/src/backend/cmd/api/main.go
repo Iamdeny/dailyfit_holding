@@ -10,6 +10,7 @@ import (
 	authjwt "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/jwt"
 	authrepository "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/repository"
 	authservice "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/service"
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/payments/tbank"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/realtime"
 
 	catalogrepository "github.com/Iamdeny/dailyfit_holding/backend/internal/catalog/repository"
@@ -128,8 +129,16 @@ func main() {
 		db,
 	)
 
+	tbankClient := tbank.NewClient(
+		cfg.PaymentMode,
+		cfg.TBankTerminalKey,
+		cfg.TBankPassword,
+		cfg.PublicBaseURL,
+	)
+	
 	orderService := ordersservice.NewOrderService(
 		orderRepository,
+		tbankClient,
 	)
 
 	orderHandler := handlers.NewOrderHandler(

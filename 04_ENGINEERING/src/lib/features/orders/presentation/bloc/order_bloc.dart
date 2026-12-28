@@ -47,7 +47,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         };
       }).toList();
 
-      final createdOrderId = await dataSource.createOrder(
+      final created = await dataSource.createOrder(
         latitude: event.latitude,
         longitude: event.longitude,
         address: event.address,
@@ -55,15 +55,19 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         items: itemsPayload,
       );
 
+      final createdOrderId = created['id']?.toString() ?? '';
       final newOrder = OrderModel(
         id: createdOrderId.isNotEmpty
             ? createdOrderId
             : DateTime.now().millisecondsSinceEpoch.toString(),
         items: event.items,
-        totalAmount: event.totalAmount,
+        totalAmount:
+            (created['total_amount'] as num?)?.toDouble() ?? event.totalAmount,
         address: event.address,
         paymentMethod: event.paymentMethod,
         createdAt: DateTime.now(),
+        paymentStatus: created['payment_status']?.toString() ?? 'pending',
+        paymentUrl: created['payment_url']?.toString() ?? '',
       );
 
       emit(OrderSuccess(newOrder));

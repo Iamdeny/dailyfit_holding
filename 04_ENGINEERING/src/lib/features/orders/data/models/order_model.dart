@@ -9,6 +9,8 @@ class OrderModel {
   final String address;
   final PaymentMethod paymentMethod;
   final DateTime createdAt;
+  final String paymentStatus;
+  final String paymentUrl;
 
   const OrderModel({
     required this.id,
@@ -17,5 +19,7 @@ class OrderModel {
     required this.address,
     required this.paymentMethod,
     required this.createdAt,
+    this.paymentStatus = 'pending',
+    this.paymentUrl = '',
   });
 }

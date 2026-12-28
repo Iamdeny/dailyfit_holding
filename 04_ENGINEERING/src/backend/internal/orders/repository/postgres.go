@@ -1089,7 +1089,11 @@ func (r *PostgresRepository) getOrderByID(
 			o.courier_id,
 			o.created_at,
 			COALESCE(cust.phone, ''),
-			COALESCE(cust.name, '')
+			COALESCE(cust.name, ''),
+			COALESCE(o.payment_id, ''),
+			COALESCE(o.payment_status, 'pending'),
+			COALESCE(o.payment_url, ''),
+			COALESCE(o.authorized_amount, 0)::float8
 		FROM orders o
 		LEFT JOIN users cust ON cust.id = o.user_id
 		WHERE o.id = $1
@@ -1116,6 +1120,10 @@ func (r *PostgresRepository) getOrderByID(
 		&order.CreatedAt,
 		&order.CustomerPhone,
 		&order.CustomerName,
+		&order.PaymentID,
+		&order.PaymentStatus,
+		&order.PaymentURL,
+		&order.AuthorizedAmount,
 	)
 
 	if err != nil {
@@ -2354,6 +2362,72 @@ func (r *PostgresRepository) CancelOrderItem(
 	}
 
 	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return r.getOrderByID(ctx, orderID)
+}
+
+func (r *PostgresRepository) SaveOrderPaymentInit(
+	ctx context.Context,
+	orderID string,
+	paymentID string,
+	paymentURL string,
+	paymentStatus string,
+	authorizedAmount float64,
+) (*domain.Order, error) {
+	newOrderStatus := "awaiting_payment"
+	if paymentStatus == "authorized" {
+		newOrderStatus = "confirmed"
+	}
+	_, err := r.db.Exec(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			payment_id = $2,
+			payment_url = $3,
+			payment_status = $4,
+			authorized_amount = $5,
+			status = CASE WHEN status IN ('created', 'confirmed', 'awaiting_payment') THEN $6 ELSE status END,
+			updated_at = NOW()
+		WHERE id = $1
+		`,
+		orderID,
+		paymentID,
+		paymentURL,
+		paymentStatus,
+		authorizedAmount,
+		newOrderStatus,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return r.getOrderByID(ctx, orderID)
+}
+
+func (r *PostgresRepository) UpdateOrderPaymentStatus(
+	ctx context.Context,
+	orderID string,
+	paymentStatus string,
+) (*domain.Order, error) {
+	_, err := r.db.Exec(
+		ctx,
+		`
+		UPDATE orders
+		SET
+			payment_status = $2,
+			authorized_amount = CASE WHEN $2 = 'authorized' THEN total_amount ELSE authorized_amount END,
+			status = CASE
+				WHEN $2 = 'authorized' AND status IN ('created', 'awaiting_payment') THEN 'confirmed'
+				ELSE status
+			END,
+			updated_at = NOW()
+		WHERE id = $1
+		`,
+		orderID,
+		paymentStatus,
+	)
+	if err != nil {
 		return nil, err
 	}
 	return r.getOrderByID(ctx, orderID)

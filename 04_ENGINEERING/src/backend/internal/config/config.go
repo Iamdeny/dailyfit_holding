@@ -8,10 +8,14 @@ import (
 )
 
 type Config struct {
-	HTTPPort    string
-	DatabaseURL string
-	Environment string
-	JWTSecret   string
+	HTTPPort         string
+	DatabaseURL      string
+	Environment      string
+	JWTSecret        string
+	PaymentMode      string // "mock" или "tbank"
+	TBankTerminalKey string
+	TBankPassword    string
+	PublicBaseURL    string // Например: https://dailyfood-mirny.ru
 }
 
 func Load() Config {
@@ -31,6 +35,10 @@ func Load() Config {
 			"JWT_SECRET",
 			"",
 		),
+		PaymentMode:      getEnv("PAYMENT_MODE", "mock"),
+		TBankTerminalKey: getEnv("TBANK_TERMINAL_KEY", ""),
+		TBankPassword:    getEnv("TBANK_PASSWORD", ""),
+		PublicBaseURL:    getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
 	}
 
 	if cfg.JWTSecret == "" {

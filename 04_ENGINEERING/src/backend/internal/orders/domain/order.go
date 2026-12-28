@@ -18,22 +18,26 @@ type CreateOrderRequest struct {
 }
 
 type Order struct {
-	ID              string      `json:"id"`
-	PickerID        *string     `json:"picker_id,omitempty"`
-	CourierID       *string     `json:"courier_id,omitempty"`
-	UserID          string      `json:"user_id"`
-	CustomerPhone   string      `json:"customer_phone"`
-	CustomerName    string      `json:"customer_name"`
-	DarkStoreID     string      `json:"dark_store_id"`
-	Status          string      `json:"status"`
-	CancelReason    string      `json:"cancel_reason,omitempty"`
-	DeliveryAddress string      `json:"delivery_address"`
-	DeliveryComment string      `json:"delivery_comment"`
-	Latitude        float64     `json:"latitude"`
-	Longitude       float64     `json:"longitude"`
-	TotalAmount     float64     `json:"total_amount"`
-	CreatedAt       time.Time   `json:"created_at"`
-	Items           []OrderItem `json:"items"`
+	ID               string      `json:"id"`
+	PickerID         *string     `json:"picker_id,omitempty"`
+	CourierID        *string     `json:"courier_id,omitempty"`
+	UserID           string      `json:"user_id"`
+	CustomerPhone    string      `json:"customer_phone"`
+	CustomerName     string      `json:"customer_name"`
+	DarkStoreID      string      `json:"dark_store_id"`
+	Status           string      `json:"status"`
+	CancelReason     string      `json:"cancel_reason,omitempty"`
+	DeliveryAddress  string      `json:"delivery_address"`
+	DeliveryComment  string      `json:"delivery_comment"`
+	Latitude         float64     `json:"latitude"`
+	Longitude        float64     `json:"longitude"`
+	TotalAmount      float64     `json:"total_amount"`
+	CreatedAt        time.Time   `json:"created_at"`
+	Items            []OrderItem `json:"items"`
+	PaymentID        string      `json:"payment_id,omitempty"`
+	PaymentStatus    string      `json:"payment_status"`
+	PaymentURL       string      `json:"payment_url,omitempty"`
+	AuthorizedAmount float64     `json:"authorized_amount"`
 }
 
 type ChangeOrderStatusRequest struct {

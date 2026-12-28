@@ -66,7 +66,7 @@ class OrderRemoteDataSource {
     return conflicts;
   }
 
-  Future<String> createOrder({
+  Future<Map<String, dynamic>> createOrder({
     required double latitude,
     required double longitude,
     required String address,
@@ -85,7 +85,7 @@ class OrderRemoteDataSource {
         'items': items,
       },
     );
-    return response.data['id']?.toString() ?? '';
+    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<Map<String, dynamic>> getOrder(String orderId) async {
