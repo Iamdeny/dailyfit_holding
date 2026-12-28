@@ -6,6 +6,7 @@ type OrderStatus string
 
 const (
 	OrderStatusCreated         OrderStatus = "created"
+	OrderStatusAwaitingPayment OrderStatus = "awaiting_payment"
 	OrderStatusConfirmed       OrderStatus = "confirmed"
 	OrderStatusAssembling      OrderStatus = "assembling"
 	OrderStatusReady           OrderStatus = "ready"
@@ -22,6 +23,7 @@ func (s OrderStatus) String() string {
 func (s OrderStatus) IsValid() bool {
 	switch s {
 	case OrderStatusCreated,
+		OrderStatusAwaitingPayment,
 		OrderStatusConfirmed,
 		OrderStatusAssembling,
 		OrderStatusReady,
@@ -37,7 +39,7 @@ func (s OrderStatus) IsValid() bool {
 
 func (from OrderStatus) CanTransition(to OrderStatus) bool {
 	switch from {
-	case OrderStatusCreated:
+	case OrderStatusCreated, OrderStatusAwaitingPayment:
 		return to == OrderStatusConfirmed ||
 			to == OrderStatusCancelled
 
@@ -145,6 +147,7 @@ func CanRoleTransition(
 		// Customer can only cancel their own order.
 		return to == OrderStatusCancelled &&
 			(from == OrderStatusCreated ||
+				from == OrderStatusAwaitingPayment ||
 				from == OrderStatusConfirmed)
 
 	case ActorRolePicker:
@@ -169,11 +172,12 @@ func CanRoleTransition(
 		}
 		if to == OrderStatusCancelled {
 			return from == OrderStatusCreated ||
+				from == OrderStatusAwaitingPayment ||
 				from == OrderStatusConfirmed ||
 				from == OrderStatusAssembling ||
 				from == OrderStatusReady
 		}
-		return to != OrderStatusCreated
+		return to != OrderStatusCreated && to != OrderStatusAwaitingPayment
 
 	case ActorRoleSystem:
 		return true

@@ -16,6 +16,7 @@ type Config struct {
 	TBankTerminalKey string
 	TBankPassword    string
 	PublicBaseURL    string // Например: https://dailyfood-mirny.ru
+	TBankTaxation 	 string
 }
 
 func Load() Config {
@@ -39,6 +40,7 @@ func Load() Config {
 		TBankTerminalKey: getEnv("TBANK_TERMINAL_KEY", ""),
 		TBankPassword:    getEnv("TBANK_PASSWORD", ""),
 		PublicBaseURL:    getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
+		TBankTaxation:	  getEnv("TBANK_TAXATION", "usn_income"),
 	}
 
 	if cfg.JWTSecret == "" {

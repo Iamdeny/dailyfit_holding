@@ -62,11 +62,12 @@ func NewRouter(
 	r.Post("/api/v1/auth/dev/register", authHandler.DevRegister)
 
 	// ---------------------------------------------------------
-	// Public catalog
+	// Public catalog & Payment Webhooks
 	// ---------------------------------------------------------
 
 	r.Get("/api/v1/catalog", catalogHandler.GetProducts)
 	r.Get("/api/v1/dark-stores/resolve", darkStoreHandler.Resolve)
+	r.Post("/api/v1/payments/tbank/webhook", orderHandler.TBankWebhook)
 
 	// ---------------------------------------------------------
 	// Protected routes (JWT required)

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -12,6 +13,7 @@ import (
 	darkstoreservice "github.com/Iamdeny/dailyfit_holding/backend/internal/darkstore/service"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/orders/domain"
 	orderservice "github.com/Iamdeny/dailyfit_holding/backend/internal/orders/service"
+	"github.com/Iamdeny/dailyfit_holding/backend/internal/payments/tbank"
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/realtime"
 )
 
@@ -19,17 +21,20 @@ type OrderHandler struct {
 	orderService     *orderservice.OrderService
 	darkStoreService *darkstoreservice.DarkStoreService
 	broker           *realtime.Broker
+	tbankClient      *tbank.Client
 }
 
 func NewOrderHandler(
 	orderService *orderservice.OrderService,
 	darkStoreService *darkstoreservice.DarkStoreService,
 	broker *realtime.Broker,
+	tbankClient *tbank.Client,
 ) *OrderHandler {
 	return &OrderHandler{
 		orderService:     orderService,
 		darkStoreService: darkStoreService,
 		broker:           broker,
+		tbankClient:      tbankClient,
 	}
 }
 
@@ -495,4 +500,33 @@ func (h *OrderHandler) PickerExcludeOrderItem(w http.ResponseWriter, r *http.Req
 
 	h.broker.Publish("order.item_excluded", order.ID, order.DarkStoreID)
 	writeJSON(w, http.StatusOK, order)
+}
+
+func (h *OrderHandler) TBankWebhook(w http.ResponseWriter, r *http.Request) {
+	var payload map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+	fmt.Printf("[TBANK WEBHOOK]: %+v\n", payload)
+
+	if h.tbankClient != nil && !h.tbankClient.VerifyWebhookToken(payload) {
+		fmt.Println("[TBANK WEBHOOK]: invalid token")
+		http.Error(w, "invalid token", http.StatusForbidden)
+		return
+	}
+
+	orderID, _ := payload["OrderId"].(string)
+	status, _ := payload["Status"].(string)
+	paymentID := fmt.Sprintf("%v", payload["PaymentId"])
+
+	if orderID != "" && status != "" {
+		if err := h.orderService.HandleTBankWebhook(r.Context(), orderID, paymentID, status); err != nil {
+			fmt.Printf("[TBANK WEBHOOK ERR]: %v\n", err)
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("OK"))
 }

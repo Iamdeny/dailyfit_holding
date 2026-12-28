@@ -33,6 +33,41 @@ import (
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/storage"
 )
 
+type tbankOrderGateway struct {
+	c *tbank.Client
+}
+
+func (g *tbankOrderGateway) InitHold(orderID string, amountRub float64, description string, customerPhone string, items []ordersservice.PaymentReceiptItem) (string, string, string, error) {
+	lines := make([]tbank.OrderReceiptLine, 0, len(items))
+	for _, it := range items {
+		lines = append(lines, tbank.OrderReceiptLine{
+			Name:        it.Name,
+			UnitPrice:   it.UnitPrice,
+			Quantity:    it.Quantity,
+			TotalAmount: it.TotalAmount,
+		})
+	}
+	return g.c.InitHoldWithReceipt(orderID, amountRub, description, customerPhone, lines)
+}
+
+func (g *tbankOrderGateway) ConfirmCapture(paymentID string, finalAmountRub float64, customerPhone string, items []ordersservice.PaymentReceiptItem) error {
+	lines := make([]tbank.OrderReceiptLine, 0, len(items))
+	for _, it := range items {
+		lines = append(lines, tbank.OrderReceiptLine{
+			Name:        it.Name,
+			UnitPrice:   it.UnitPrice,
+			Quantity:    it.Quantity,
+			TotalAmount: it.TotalAmount,
+		})
+	}
+	return g.c.ConfirmCaptureWithReceipt(paymentID, finalAmountRub, customerPhone, lines)
+}
+
+func (g *tbankOrderGateway) CancelHold(paymentID string, amountRub float64) error {
+	return g.c.CancelHold(paymentID, amountRub)
+}
+
+
 func main() {
 	cfg := config.Load()
 
@@ -133,18 +168,21 @@ func main() {
 		cfg.PaymentMode,
 		cfg.TBankTerminalKey,
 		cfg.TBankPassword,
+		cfg.TBankTaxation,
 		cfg.PublicBaseURL,
 	)
 	
-	orderService := ordersservice.NewOrderService(
-		orderRepository,
-		tbankClient,
-	)
+	orderService :=
+		ordersservice.NewOrderService(
+			orderRepository,
+			&tbankOrderGateway{c: tbankClient},
+		)
 
 	orderHandler := handlers.NewOrderHandler(
 		orderService,
 		darkStoreService,
 		eventBroker,
+		tbankClient,
 	)
 
 	// ---------------------------------------------------------

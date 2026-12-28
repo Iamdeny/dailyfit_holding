@@ -16,12 +16,12 @@ type fakePaymentGateway struct {
 	canceledAmount float64
 }
 
-func (f *fakePaymentGateway) InitHold(orderID string, amountRub float64, desc string) (string, string, string, error) {
+func (f *fakePaymentGateway) InitHold(orderID string, amountRub float64, desc string, customerPhone string, items []PaymentReceiptItem) (string, string, string, error) {
 	f.initCalled = true
 	return "pay_123", "https://tbank.ru", "pending", nil
 }
 
-func (f *fakePaymentGateway) ConfirmCapture(paymentID string, finalAmountRub float64) error {
+func (f *fakePaymentGateway) ConfirmCapture(paymentID string, finalAmountRub float64, customerPhone string, items []PaymentReceiptItem) error {
 	f.captureCalled = true
 	f.capturedAmount = finalAmountRub
 	return nil

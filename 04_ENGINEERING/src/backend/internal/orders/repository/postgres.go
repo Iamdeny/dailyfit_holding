@@ -510,10 +510,12 @@ func (r *PostgresRepository) CancelOrder(
 
 	switch status {
 	case "created",
+		"awaiting_payment",
 		"confirmed",
 		"assembling",
 		"ready":
 		// Allowed for customer and admin.
+
 	case "courier_assigned",
 		"delivering":
 		if actorRole != domain.ActorRoleAdmin {

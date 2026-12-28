@@ -10,10 +10,17 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type PaymentReceiptItem struct {
+	Name        string
+	UnitPrice   float64
+	Quantity    int
+	TotalAmount float64
+}
+
 // PaymentGateway описывает контракт двухстадийного эквайринга (Auth -> Confirm / Cancel)
 type PaymentGateway interface {
-	InitHold(orderID string, amountRub float64, description string) (paymentID, paymentURL, status string, err error)
-	ConfirmCapture(paymentID string, finalAmountRub float64) error
+	InitHold(orderID string, amountRub float64, description string, customerPhone string, items []PaymentReceiptItem) (paymentID, paymentURL, status string, err error)
+	ConfirmCapture(paymentID string, finalAmountRub float64, customerPhone string, items []PaymentReceiptItem) error
 	CancelHold(paymentID string, amountRub float64) error
 }
 
@@ -151,7 +158,8 @@ func (s *OrderService) CreateOrder(
 	// 2. Инициируем двухстадийный платёж (холд) в Т-Банке, если шлюз подключён
 	if s.payments != nil && order.PaymentID == "" {
 		desc := fmt.Sprintf("Заказ DailyFood #%s", order.ID[:8])
-		payID, payURL, payStatus, payErr := s.payments.InitHold(order.ID, order.TotalAmount, desc)
+		payID, payURL, payStatus, payErr := s.payments.InitHold(order.ID, order.TotalAmount, desc, order.CustomerPhone, s.buildReceiptItems(ctx, order))
+
 		if payErr != nil {
 			// Если эквайринг недоступен, откатываем заказ и возвращаем резерв товаров на полку
 			_, _ = s.repo.CancelOrder(ctx, order.ID, "system", domain.ActorRole("admin"))
@@ -260,7 +268,8 @@ func (s *OrderService) ChangeStatus(
 		targetStatus == domain.OrderStatusReady &&
 		order.PaymentID != "" &&
 		order.PaymentStatus == "authorized" {
-		if capErr := s.payments.ConfirmCapture(order.PaymentID, order.TotalAmount); capErr != nil {
+		if capErr := s.payments.ConfirmCapture(order.PaymentID, order.TotalAmount, order.CustomerPhone, s.buildReceiptItems(ctx, order)); capErr != nil {
+
 			return nil, fmt.Errorf("payment capture failed: %w", capErr)
 		}
 		if updated, upErr := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "captured"); upErr == nil {
@@ -368,3 +377,68 @@ func (s *OrderService) wrapRepoError(err error) error {
 		return err
 	}
 }
+
+func (s *OrderService) buildReceiptItems(ctx context.Context, order *domain.Order) []PaymentReceiptItem {
+	if order == nil || order.TotalAmount <= 0 {
+		return nil
+	}
+
+	// Пробуем достать актуальные активные позиции с ценами из деталей заказа
+	if details, err := s.repo.GetOrderDetails(ctx, order.ID, "system", domain.ActorRole("admin")); err == nil && details != nil && len(details.Items) > 0 {
+		res := make([]PaymentReceiptItem, 0, len(details.Items))
+		var sumCheck float64
+		for _, it := range details.Items {
+			if it.Quantity <= 0 || it.Status == "cancelled" {
+				continue
+			}
+			lineTotal := it.UnitPrice * float64(it.Quantity)
+			sumCheck += lineTotal
+			res = append(res, PaymentReceiptItem{
+				Name:        it.ProductName,
+				UnitPrice:   it.UnitPrice,
+				Quantity:    it.Quantity,
+				TotalAmount: lineTotal,
+			})
+		}
+		// Если сумма позиций сходится с итоговым чеком (учтены возможные копейки/доставка)
+		if len(res) > 0 && sumCheck == order.TotalAmount {
+			return res
+		}
+	}
+
+	// Запасной вариант одной строкой на точную сумму заказа (гарантирует 100% совпадение Amount == Receipt.Items)
+	return []PaymentReceiptItem{
+		{
+			Name:        fmt.Sprintf("Заказ продуктов DailyFood #%s", order.ID[:8]),
+			UnitPrice:   order.TotalAmount,
+			Quantity:    1,
+			TotalAmount: order.TotalAmount,
+		},
+	}
+}
+
+func (s *OrderService) HandleTBankWebhook(ctx context.Context, orderID, paymentID, bankStatus string) error {
+	switch bankStatus {
+	case "AUTHORIZED":
+		// Средства заморожены на карте покупателя -> переводим оплату в authorized и подтверждаем заказ для сборщика
+		if _, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "authorized"); err != nil {
+			return err
+		}
+		_, err := s.ChangeStatus(ctx, orderID, domain.OrderStatusConfirmed, "tbank_webhook", domain.ActorRoleAdmin)
+		return err
+	case "CONFIRMED":
+		_, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "captured")
+		return err
+	case "REJECTED", "DEADLINE_EXPIRED":
+		if _, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "failed"); err != nil {
+			return err
+		}
+		_, err := s.CancelOrder(ctx, orderID, "tbank_webhook", domain.ActorRoleAdmin)
+		return err
+	case "CANCELED", "PARTIAL_REFUNDED", "REFUNDED":
+		_, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "refunded")
+		return err
+	}
+	return nil
+}
+
