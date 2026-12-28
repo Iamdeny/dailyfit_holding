@@ -47,6 +47,12 @@ type Repository interface {
 		actorRole domain.ActorRole,
 	) (*domain.Order, error)
 
+	CancelExpiredUnpaidOrders(
+		ctx context.Context, 
+		olderThanMinutes int,
+		) (int, error)
+
+
 	AssignPicker(
 		ctx context.Context,
 		orderID string,
@@ -442,3 +448,6 @@ func (s *OrderService) HandleTBankWebhook(ctx context.Context, orderID, paymentI
 	return nil
 }
 
+func (s *OrderService) CleanupExpiredUnpaidOrders(ctx context.Context, olderThanMinutes int) (int, error) {
+	return s.repo.CancelExpiredUnpaidOrders(ctx, olderThanMinutes)
+}

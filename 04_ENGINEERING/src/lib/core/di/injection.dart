@@ -30,7 +30,7 @@ Future<void> initDependencies() async {
   // ---------------------------------------------------------------------------
   getIt.registerSingleton<ApiClient>(
     ApiClient(
-      baseUrl: AppConfig.apiBaseUrl,
+      baseUrl: AppConfig.apiHost,
       getDarkStoreId: () {
         if (getIt.isRegistered<DarkStoreBloc>()) {
           final s = getIt<DarkStoreBloc>().state;

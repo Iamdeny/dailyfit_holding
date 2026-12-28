@@ -2434,3 +2434,40 @@ func (r *PostgresRepository) UpdateOrderPaymentStatus(
 	}
 	return r.getOrderByID(ctx, orderID)
 }
+
+// CancelExpiredUnpaidOrders находит заказы в статусе awaiting_payment старше olderThanMinutes минут и отменяет их с возвратом остатков.
+func (r *PostgresRepository) CancelExpiredUnpaidOrders(ctx context.Context, olderThanMinutes int) (int, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id::text
+		FROM orders
+		WHERE status = 'awaiting_payment'
+		  AND created_at < NOW() - ($1 * INTERVAL '1 minute')
+		LIMIT 50
+	`, olderThanMinutes)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err == nil && id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	cancelledCount := 0
+	for _, id := range ids {
+		if _, err := r.UpdateOrderPaymentStatus(ctx, id, "failed"); err != nil {
+			continue
+		}
+		if _, err := r.CancelOrder(ctx, id, "system_payment_timeout", domain.ActorRoleSystem); err == nil {
+			cancelledCount++
+		}
+	}
+	return cancelledCount, nil
+}

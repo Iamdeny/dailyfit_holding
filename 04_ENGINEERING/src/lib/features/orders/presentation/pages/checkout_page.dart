@@ -19,6 +19,7 @@ import '../bloc/order_bloc.dart';
 import '../bloc/order_event.dart';
 import '../bloc/order_state.dart';
 import 'order_tracking_page.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class CheckoutPage extends StatefulWidget {
   final String initialPickerNote;
@@ -214,6 +215,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
               if (state is OrderSuccess) {
                 context.read<CartBloc>().add(ClearCart());
 
+                if (state.order.paymentStatus == 'pending' &&
+                    state.order.paymentUrl.isNotEmpty) {
+                  final uri = Uri.tryParse(state.order.paymentUrl);
+                  if (uri != null) {
+                    launchUrl(
+                      uri,
+                      mode: LaunchMode.platformDefault,
+                      webOnlyWindowName: '_blank',
+                    );
+                  }
+                }
+
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(
@@ -302,311 +315,333 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               ),
                               const SizedBox(height: 14),
                               // Карточка адреса с выбором сохранённых адресов + «Оставить у двери»
-                              Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: WoltColors.surface,
+                              Material(
+                                color: WoltColors.surface,
+                                shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(color: WoltColors.border),
+                                  side: const BorderSide(
+                                      color: WoltColors.border),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text(
-                                          'Адрес доставки',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 16,
-                                          ),
-                                        ),
-                                        TextButton.icon(
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: WoltColors.primary,
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                          onPressed: () {
-                                            final dsBloc =
-                                                context.read<DarkStoreBloc>();
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    BlocProvider.value(
-                                                  value: dsBloc,
-                                                  child:
-                                                      const AddressMapPickerPage(),
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                          icon: const Icon(Icons.add, size: 18),
-                                          label: const Text(
-                                            'Новый адрес',
+                                clipBehavior: Clip.antiAlias,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Text(
+                                            'Адрес доставки',
                                             style: TextStyle(
                                               fontWeight: FontWeight.bold,
+                                              fontSize: 16,
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    // Горизонтальный выбор сохранённых адресов (Дом / Работа и др.)
-                                    BlocBuilder<DarkStoreBloc, DarkStoreState>(
-                                      builder: (context, dsState) {
-                                        final addresses =
-                                            dsState is DarkStoreLoaded
-                                                ? dsState.savedAddresses
-                                                : (dsState is DarkStoreError
-                                                    ? dsState.savedAddresses
-                                                    : const <SavedAddress>[]);
-                                        final activeId =
-                                            dsState is DarkStoreLoaded
-                                                ? dsState.activeAddress?.id
-                                                : (dsState is DarkStoreError
-                                                    ? dsState.activeAddress?.id
-                                                    : null);
-
-                                        if (addresses.isEmpty) {
-                                          return const SizedBox(height: 8);
-                                        }
-
-                                        return Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 6,
-                                            bottom: 12,
+                                          TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  WoltColors.primary,
+                                              padding: EdgeInsets.zero,
+                                            ),
+                                            onPressed: () {
+                                              final dsBloc =
+                                                  context.read<DarkStoreBloc>();
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      BlocProvider.value(
+                                                    value: dsBloc,
+                                                    child:
+                                                        const AddressMapPickerPage(),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            icon:
+                                                const Icon(Icons.add, size: 18),
+                                            label: const Text(
+                                              'Новый адрес',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
                                           ),
-                                          child: SizedBox(
-                                            height: 40,
-                                            child: ListView.separated(
-                                              scrollDirection: Axis.horizontal,
-                                              itemCount: addresses.length,
-                                              separatorBuilder: (_, __) =>
-                                                  const SizedBox(width: 8),
-                                              itemBuilder: (ctx, idx) {
-                                                final addr = addresses[idx];
-                                                final isSelected = addr.id ==
-                                                    (_selectedAddressId ??
-                                                        activeId);
-                                                return InkWell(
-                                                  borderRadius:
-                                                      BorderRadius.circular(12),
-                                                  onTap: () {
-                                                    HapticFeedback
-                                                        .selectionClick();
-                                                    setState(() {
-                                                      _selectedAddressId =
-                                                          addr.id;
-                                                      _streetController.text =
-                                                          addr.streetHouse
-                                                                  .isNotEmpty
-                                                              ? addr.streetHouse
-                                                              : addr.address;
-                                                      _aptController.text =
-                                                          addr.apartment;
-                                                      _entranceController.text =
-                                                          addr.entrance;
-                                                      _floorController.text =
-                                                          addr.floor;
-                                                      _intercomController.text =
-                                                          addr.intercom;
-                                                      _noteController.text =
-                                                          addr.courierNote;
-                                                      _savedLat = addr.latitude;
-                                                      _savedLon =
-                                                          addr.longitude;
-                                                    });
-                                                    context
-                                                        .read<DarkStoreBloc>()
-                                                        .add(
-                                                          SelectSavedAddressRequested(
-                                                            addr.id,
-                                                          ),
-                                                        );
-                                                  },
-                                                  child: AnimatedContainer(
-                                                    duration: const Duration(
-                                                      milliseconds: 150,
-                                                    ),
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 12,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: isSelected
-                                                          ? WoltColors.primary
-                                                          : WoltColors
-                                                              .background,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              12),
-                                                      border: Border.all(
+                                        ],
+                                      ),
+                                      // Горизонтальный выбор сохранённых адресов (Дом / Работа и др.)
+                                      BlocBuilder<DarkStoreBloc,
+                                          DarkStoreState>(
+                                        builder: (context, dsState) {
+                                          final addresses =
+                                              dsState is DarkStoreLoaded
+                                                  ? dsState.savedAddresses
+                                                  : (dsState is DarkStoreError
+                                                      ? dsState.savedAddresses
+                                                      : const <SavedAddress>[]);
+                                          final activeId = dsState
+                                                  is DarkStoreLoaded
+                                              ? dsState.activeAddress?.id
+                                              : (dsState is DarkStoreError
+                                                  ? dsState.activeAddress?.id
+                                                  : null);
+
+                                          if (addresses.isEmpty) {
+                                            return const SizedBox(height: 8);
+                                          }
+
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 6,
+                                              bottom: 12,
+                                            ),
+                                            child: SizedBox(
+                                              height: 40,
+                                              child: ListView.separated(
+                                                scrollDirection:
+                                                    Axis.horizontal,
+                                                itemCount: addresses.length,
+                                                separatorBuilder: (_, __) =>
+                                                    const SizedBox(width: 8),
+                                                itemBuilder: (ctx, idx) {
+                                                  final addr = addresses[idx];
+                                                  final isSelected = addr.id ==
+                                                      (_selectedAddressId ??
+                                                          activeId);
+                                                  return InkWell(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            12),
+                                                    onTap: () {
+                                                      HapticFeedback
+                                                          .selectionClick();
+                                                      setState(() {
+                                                        _selectedAddressId =
+                                                            addr.id;
+                                                        _streetController
+                                                            .text = addr
+                                                                .streetHouse
+                                                                .isNotEmpty
+                                                            ? addr.streetHouse
+                                                            : addr.address;
+                                                        _aptController.text =
+                                                            addr.apartment;
+                                                        _entranceController
+                                                                .text =
+                                                            addr.entrance;
+                                                        _floorController.text =
+                                                            addr.floor;
+                                                        _intercomController
+                                                                .text =
+                                                            addr.intercom;
+                                                        _noteController.text =
+                                                            addr.courierNote;
+                                                        _savedLat =
+                                                            addr.latitude;
+                                                        _savedLon =
+                                                            addr.longitude;
+                                                      });
+                                                      context
+                                                          .read<DarkStoreBloc>()
+                                                          .add(
+                                                            SelectSavedAddressRequested(
+                                                              addr.id,
+                                                            ),
+                                                          );
+                                                    },
+                                                    child: AnimatedContainer(
+                                                      duration: const Duration(
+                                                        milliseconds: 150,
+                                                      ),
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 12,
+                                                      ),
+                                                      decoration: BoxDecoration(
                                                         color: isSelected
                                                             ? WoltColors.primary
-                                                            : WoltColors.border,
-                                                      ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          _iconForLabel(
-                                                              addr.label),
-                                                          size: 16,
+                                                            : WoltColors
+                                                                .background,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12),
+                                                        border: Border.all(
                                                           color: isSelected
-                                                              ? Colors.white
+                                                              ? WoltColors
+                                                                  .primary
                                                               : WoltColors
-                                                                  .primary,
+                                                                  .border,
                                                         ),
-                                                        const SizedBox(
-                                                            width: 6),
-                                                        Text(
-                                                          '${addr.label} • ${addr.streetHouse.isNotEmpty ? addr.streetHouse : addr.address}',
-                                                          style: TextStyle(
-                                                            fontSize: 12,
-                                                            fontWeight:
-                                                                FontWeight.w600,
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            _iconForLabel(
+                                                                addr.label),
+                                                            size: 16,
                                                             color: isSelected
                                                                 ? Colors.white
                                                                 : WoltColors
-                                                                    .textMain,
+                                                                    .primary,
                                                           ),
-                                                        ),
-                                                      ],
+                                                          const SizedBox(
+                                                              width: 6),
+                                                          Text(
+                                                            '${addr.label} • ${addr.streetHouse.isNotEmpty ? addr.streetHouse : addr.address}',
+                                                            style: TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: isSelected
+                                                                  ? Colors.white
+                                                                  : WoltColors
+                                                                      .textMain,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
-                                                  ),
-                                                );
-                                              },
+                                                  );
+                                                },
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      TextField(
+                                        controller: _streetController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Улица и номер дома',
+                                          hintText:
+                                              'Например: г. Мирный, ул. Тихонова, 7',
+                                          prefixIcon: const Icon(
+                                              Icons.location_on_outlined),
+                                          filled: true,
+                                          fillColor: WoltColors.background,
+                                          border: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            borderSide: BorderSide.none,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: TextField(
+                                              controller: _aptController,
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              inputFormatters: [
+                                                FilteringTextInputFormatter
+                                                    .digitsOnly
+                                              ],
+                                              decoration:
+                                                  _cellDecoration('Кв./офис'),
                                             ),
                                           ),
-                                        );
-                                      },
-                                    ),
-                                    TextField(
-                                      controller: _streetController,
-                                      decoration: InputDecoration(
-                                        labelText: 'Улица и номер дома',
-                                        hintText:
-                                            'Например: г. Мирный, ул. Тихонова, 7',
-                                        prefixIcon: const Icon(
-                                            Icons.location_on_outlined),
-                                        filled: true,
-                                        fillColor: WoltColors.background,
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14),
-                                          borderSide: BorderSide.none,
-                                        ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: TextField(
+                                              controller: _entranceController,
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              inputFormatters: [
+                                                FilteringTextInputFormatter
+                                                    .digitsOnly
+                                              ],
+                                              decoration:
+                                                  _cellDecoration('Подъезд'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: TextField(
+                                              controller: _floorController,
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              inputFormatters: [
+                                                FilteringTextInputFormatter
+                                                    .digitsOnly
+                                              ],
+                                              decoration:
+                                                  _cellDecoration('Этаж'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: TextField(
+                                              controller: _intercomController,
+                                              decoration:
+                                                  _cellDecoration('Домофон'),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _aptController,
-                                            keyboardType: TextInputType.number,
-                                            inputFormatters: [
-                                              FilteringTextInputFormatter
-                                                  .digitsOnly
-                                            ],
-                                            decoration:
-                                                _cellDecoration('Кв./офис'),
+                                      const SizedBox(height: 10),
+                                      TextField(
+                                        controller: _noteController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Комментарий курьеру',
+                                          hintText: 'Код домофона или ориентир',
+                                          prefixIcon: const Icon(
+                                            Icons.chat_bubble_outline,
+                                            size: 18,
+                                          ),
+                                          filled: true,
+                                          fillColor: WoltColors.background,
+                                          border: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            borderSide: BorderSide.none,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _entranceController,
-                                            keyboardType: TextInputType.number,
-                                            inputFormatters: [
-                                              FilteringTextInputFormatter
-                                                  .digitsOnly
-                                            ],
-                                            decoration:
-                                                _cellDecoration('Подъезд'),
+                                      ),
+                                      const Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 8),
+                                        child: Divider(
+                                          height: 1,
+                                          color: WoltColors.border,
+                                        ),
+                                      ),
+                                      SwitchListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        activeThumbColor: WoltColors.primary,
+                                        secondary: const Icon(
+                                          Icons.door_front_door_outlined,
+                                          color: WoltColors.primary,
+                                        ),
+                                        title: const Text(
+                                          'Оставить у двери',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _floorController,
-                                            keyboardType: TextInputType.number,
-                                            inputFormatters: [
-                                              FilteringTextInputFormatter
-                                                  .digitsOnly
-                                            ],
-                                            decoration: _cellDecoration('Этаж'),
-                                          ),
+                                        subtitle: const Text(
+                                          'Курьер оставит пакет у двери и позвонит',
+                                          style: TextStyle(fontSize: 12),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _intercomController,
-                                            decoration:
-                                                _cellDecoration('Домофон'),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    TextField(
-                                      controller: _noteController,
-                                      decoration: InputDecoration(
-                                        labelText: 'Комментарий курьеру',
-                                        hintText: 'Код домофона или ориентир',
-                                        prefixIcon: const Icon(
-                                          Icons.chat_bubble_outline,
-                                          size: 18,
-                                        ),
-                                        filled: true,
-                                        fillColor: WoltColors.background,
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14),
-                                          borderSide: BorderSide.none,
-                                        ),
+                                        value: _leaveAtDoor,
+                                        onChanged: (v) {
+                                          HapticFeedback.selectionClick();
+                                          setState(() => _leaveAtDoor = v);
+                                        },
                                       ),
-                                    ),
-                                    const Padding(
-                                      padding:
-                                          EdgeInsets.symmetric(vertical: 8),
-                                      child: Divider(
-                                        height: 1,
-                                        color: WoltColors.border,
-                                      ),
-                                    ),
-                                    SwitchListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      activeThumbColor: WoltColors.primary,
-                                      secondary: const Icon(
-                                        Icons.door_front_door_outlined,
-                                        color: WoltColors.primary,
-                                      ),
-                                      title: const Text(
-                                        'Оставить у двери',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      subtitle: const Text(
-                                        'Курьер оставит пакет у двери и позвонит',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                      value: _leaveAtDoor,
-                                      onChanged: (v) {
-                                        HapticFeedback.selectionClick();
-                                        setState(() => _leaveAtDoor = v);
-                                      },
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 14),
+
 // Чаевые курьеру Wolt
                               Container(
                                 padding: const EdgeInsets.all(16),

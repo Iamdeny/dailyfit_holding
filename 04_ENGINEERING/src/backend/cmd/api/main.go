@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"time"
 
 	authjwt "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/jwt"
 	authrepository "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/repository"
@@ -198,6 +199,24 @@ func main() {
 	)
 
 	go outboxWorker.Run(ctx)
+
+		go func() {
+		ticker := time.NewTicker(1 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if cancelled, err := orderService.CleanupExpiredUnpaidOrders(ctx, 15); err != nil {
+					log.Printf("unpaid orders cleanup error: %v", err)
+				} else if cancelled > 0 {
+					log.Printf("auto-cancelled %d expired unpaid orders", cancelled)
+				}
+			}
+		}
+	}()
+
 
 	// ---------------------------------------------------------
 	// HTTP Router & Server

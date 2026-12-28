@@ -322,6 +322,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
 
   void openStatusDialog(AdminOrderModel order) {
     const nextMap = <String, List<String>>{
+      'awaiting_payment': ['confirmed', 'cancelled'],
       'created': ['confirmed'],
       'confirmed': ['assembling'],
       'assembling': ['ready'],
@@ -329,6 +330,7 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
       'courier_assigned': ['delivering'],
       'delivering': ['delivered'],
     };
+
     final allowed = nextMap[order.status] ?? [];
     if (allowed.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -478,6 +480,8 @@ class OrdersLiveTabState extends State<OrdersLiveTab> {
 
   String statusRu(String status) {
     switch (status) {
+      case 'awaiting_payment':
+        return 'Ожидает оплаты';
       case 'created':
         return 'Создан';
       case 'confirmed':

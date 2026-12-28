@@ -66,6 +66,11 @@ func (r *fakeRepo) UpdateOrderPaymentStatus(ctx context.Context, orderID, paySta
 	return r.order, nil
 }
 
+func (f *fakeRepo) CancelExpiredUnpaidOrders(ctx context.Context, olderThanMinutes int) (int, error) {
+	return 0, nil
+}
+
+
 func (r *fakeRepo) ChangeStatus(ctx context.Context, orderID string, target domain.OrderStatus, actorID string, role domain.ActorRole) (*domain.Order, error) {
 	r.order.Status = string(target)
 	return r.order, nil
