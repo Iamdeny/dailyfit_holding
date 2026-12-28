@@ -111,7 +111,7 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: const Text(
-                              'DailyFood',
+                              'Северокат',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,

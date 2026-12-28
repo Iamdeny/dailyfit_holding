@@ -237,7 +237,7 @@ func main() {
 	}
 
 	log.Printf(
-		"DailyFood API started on :%s",
+		"Severokat API started on :%s",
 		cfg.HTTPPort,
 	)
 

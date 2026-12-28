@@ -187,7 +187,7 @@ class _CartPageState extends State<CartPage> {
                       builder: (context, dsState) {
                         final storeName = dsState is DarkStoreLoaded
                             ? dsState.darkStore.name
-                            : 'DailyFood Dark Store';
+                            : 'Склад Северокат';
                         final isBusy = dsState is DarkStoreLoaded &&
                             dsState.darkStore.isBusyNow;
                         final etaMin = dsState is DarkStoreLoaded

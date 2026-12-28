@@ -23,7 +23,7 @@ class DailyFoodAdminApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'DailyFood Back-Office',
+      title: 'Северокат — Админ-панель',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: WoltColors.background,
@@ -142,7 +142,7 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
                     decoration: BoxDecoration(
                         color: WoltColors.primary,
                         borderRadius: BorderRadius.circular(8)),
-                    child: const Text('DailyFood',
+                    child: const Text('Северокат',
                         style: TextStyle(
                             color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
@@ -292,7 +292,7 @@ class AdminShellScreenState extends State<AdminShellScreen> {
                       decoration: BoxDecoration(
                           color: WoltColors.primary,
                           borderRadius: BorderRadius.circular(8)),
-                      child: const Text('DailyFood',
+                      child: const Text('Северокат',
                           style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,

@@ -144,7 +144,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
           },
         );
         final res = await http.get(uri, headers: {
-          'User-Agent': 'DailyFoodMirny/1.0 (contact@dailyfood.local)',
+          'User-Agent': 'SeverokatMirny/1.0 (support@severokat.ru)',
         }).timeout(const Duration(seconds: 5));
 
         if (res.statusCode == 200) {
@@ -197,7 +197,7 @@ class _AddressMapPickerPageState extends State<AddressMapPickerPage> {
           },
         );
         final res = await http.get(uri, headers: {
-          'User-Agent': 'DailyFoodMirny/1.0 (contact@dailyfood.local)',
+          'User-Agent': 'SeverokatMirny/1.0 (support@severokat.ru)',
         }).timeout(const Duration(seconds: 5));
 
         if (res.statusCode == 200 && mounted) {

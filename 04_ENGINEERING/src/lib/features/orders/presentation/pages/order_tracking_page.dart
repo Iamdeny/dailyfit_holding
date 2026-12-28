@@ -203,7 +203,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
   String _etaSubtext(String status) {
     switch (status) {
       case 'delivered':
-        return 'Спасибо, что выбираете DailyFood!';
+        return 'Спасибо, что выбираете Северокат!';
       case 'cancelled':
         return 'Средства и резерв товаров возвращены';
       case 'delivering':

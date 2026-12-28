@@ -18,7 +18,7 @@ class DailyFoodCourierApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'DailyFood Courier',
+      title: 'Северокат — Курьер',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: WoltColors.background,
@@ -248,7 +248,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Text(
-                'DailyFood',
+                'Северокат',
                 style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,

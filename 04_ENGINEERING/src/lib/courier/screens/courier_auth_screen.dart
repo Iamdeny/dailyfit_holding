@@ -224,7 +224,7 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'DailyFood Partner',
+                                  'Северокат Партнёр',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 20,

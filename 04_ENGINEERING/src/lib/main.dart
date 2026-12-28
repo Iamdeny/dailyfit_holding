@@ -39,7 +39,7 @@ class DailyFoodApp extends StatelessWidget {
         )
       ],
       child: MaterialApp(
-        title: 'DailyFood',
+        title: 'Северокат',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           scaffoldBackgroundColor: WoltColors.background,

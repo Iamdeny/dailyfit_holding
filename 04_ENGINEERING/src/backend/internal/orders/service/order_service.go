@@ -163,7 +163,7 @@ func (s *OrderService) CreateOrder(
 
 	// 2. Инициируем двухстадийный платёж (холд) в Т-Банке, если шлюз подключён
 	if s.payments != nil && order.PaymentID == "" {
-		desc := fmt.Sprintf("Заказ DailyFood #%s", order.ID[:8])
+		desc := fmt.Sprintf("Заказ Северокат #%s", order.ID[:8])
 		payID, payURL, payStatus, payErr := s.payments.InitHold(order.ID, order.TotalAmount, desc, order.CustomerPhone, s.buildReceiptItems(ctx, order))
 
 		if payErr != nil {
@@ -415,7 +415,7 @@ func (s *OrderService) buildReceiptItems(ctx context.Context, order *domain.Orde
 	// Запасной вариант одной строкой на точную сумму заказа (гарантирует 100% совпадение Amount == Receipt.Items)
 	return []PaymentReceiptItem{
 		{
-			Name:        fmt.Sprintf("Заказ продуктов DailyFood #%s", order.ID[:8]),
+			Name:        fmt.Sprintf("Заказ продуктов Северокат #%s", order.ID[:8]),
 			UnitPrice:   order.TotalAmount,
 			Quantity:    1,
 			TotalAmount: order.TotalAmount,

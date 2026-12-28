@@ -20,7 +20,7 @@ class DailyFoodPickerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'DailyFood Сборщик',
+      title: 'Северокат — Сборщик',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: WoltColors.background,
@@ -140,7 +140,7 @@ class _PickerLoginScreenState extends State<PickerLoginScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Text(
-                  'DailyFood',
+                  'Северокат',
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -475,7 +475,7 @@ class _PickerDashboardScreenState extends State<PickerDashboardScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Text(
-              'DailyFood',
+              'Северокат',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,

@@ -416,7 +416,7 @@ class CourierProfileScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        courierName.isEmpty ? 'Курьер DailyFood' : courierName,
+                        courierName.isEmpty ? 'Курьер Северокат' : courierName,
                         style: const TextStyle(
                             fontSize: 18, fontWeight: FontWeight.bold),
                       ),

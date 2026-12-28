@@ -149,7 +149,7 @@ func (c *Client) ensureReceipt(receipt *Receipt, description string, amountKopec
 		payMethod = "full_payment"
 	}
 	if description == "" {
-		description = "Заказ продуктов DailyFood"
+		description = "Заказ продуктов Северокат"
 	}
 	return &Receipt{
 		FfdVersion: "1.2",
@@ -205,7 +205,7 @@ func (c *Client) ConfirmCapture(paymentID string, finalAmountRub float64, receip
 		return nil
 	}
 	amountKopecks := int64(math.Round(finalAmountRub * 100))
-	finalReceipt := c.ensureReceipt(receipt, "Оплата заказа DailyFood", amountKopecks, true)
+	finalReceipt := c.ensureReceipt(receipt, "Оплата заказа Северокат", amountKopecks, true)
 
 	payload := map[string]any{
 		"TerminalKey": c.terminalKey,
