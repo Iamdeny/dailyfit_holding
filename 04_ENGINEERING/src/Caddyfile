@@ -1,4 +1,4 @@
-severokat.ru, www.severokat.ru {
+severokat.ru {
 	encode gzip zstd
 
 	# Проксирование API и SSE-стрима на Go-бэкенд
