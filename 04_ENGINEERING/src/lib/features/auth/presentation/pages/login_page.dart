@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/wolt_colors.dart';
@@ -19,7 +21,13 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _codeController = TextEditingController();
+
   bool _isPhoneValid = false;
+  bool _codeSent = false;
+  bool _isSendingCode = false;
+  int _resendSeconds = 0;
+  Timer? _timer;
 
   @override
   void initState() {
@@ -29,9 +37,11 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _phoneController.removeListener(_onPhoneChanged);
     _nameController.dispose();
     _phoneController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
@@ -45,7 +55,24 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  void _submit({required bool isRegister}) {
+  void _startTimer() {
+    _timer?.cancel();
+    setState(() => _resendSeconds = 60);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        t.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  void _requestCode() {
     final digits = RuPhoneField.extractDigits(_phoneController.text);
     if (digits.length != 11) {
       showWoltToast(
@@ -57,16 +84,29 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    if (isRegister) {
+    setState(() => _isSendingCode = true);
+    context.read<AuthBloc>().add(AuthOtpRequested(digits));
+  }
+
+  void _verifyCode() {
+    final digits = RuPhoneField.extractDigits(_phoneController.text);
+    final code = _codeController.text.trim();
+    if (code.length < 4) {
+      showWoltErrorToast(context, 'Введите 4-значный код подтверждения');
+      return;
+    }
+
+    final name = _nameController.text.trim();
+    if (name.isNotEmpty) {
       context.read<AuthBloc>().add(
             AuthSignUpRequested(
               email: digits,
-              password: _nameController.text.trim(),
+              password: '$code|$name',
             ),
           );
     } else {
       context.read<AuthBloc>().add(
-            AuthSignInRequested(email: digits, password: ''),
+            AuthSignInRequested(email: digits, password: code),
           );
     }
   }
@@ -78,11 +118,34 @@ class _LoginPageState extends State<LoginPage> {
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is AuthFailure) {
+            setState(() => _isSendingCode = false);
             showWoltErrorToast(context, state.message);
+          } else if (state is AuthOtpSent) {
+            setState(() {
+              _isSendingCode = false;
+              _codeSent = true;
+            });
+            _startTimer();
+            if (state.devCode != null && state.devCode!.isNotEmpty) {
+              _codeController.text = state.devCode!;
+              showWoltToast(
+                context,
+                'Тестовый режим: код ${state.devCode} подставлен автоматически',
+                icon: Icons.lock_open_rounded,
+                iconColor: WoltColors.primary,
+              );
+            } else {
+              showWoltToast(
+                context,
+                'Код отправлен на ваш номер телефона',
+                icon: Icons.sms_outlined,
+                iconColor: WoltColors.primary,
+              );
+            }
           }
         },
         builder: (context, state) {
-          if (state is AuthLoading) {
+          if (state is AuthLoading && !_isSendingCode) {
             return const Center(child: CircularProgressIndicator());
           }
 
@@ -110,13 +173,13 @@ class _LoginPageState extends State<LoginPage> {
                         Center(
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
+                                horizontal: 16, vertical: 8),
                             decoration: BoxDecoration(
                               color: WoltColors.primary,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Text(
-                              'DailyFood',
+                              'Северокат',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 22,
@@ -135,72 +198,130 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         const SizedBox(height: 28),
-                        TextField(
-                          controller: _nameController,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: InputDecoration(
-                            labelText: 'Ваше имя (для регистрации)',
-                            hintText: 'Например, Денис',
-                            prefixIcon: const Icon(Icons.person_outline),
-                            filled: true,
-                            fillColor: WoltColors.background,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
                         RuPhoneField(
                           controller: _phoneController,
                           filled: true,
                         ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          height: 50,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: WoltColors.primary,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
+                        if (!_codeSent) ...[
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _nameController,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: InputDecoration(
+                              labelText: 'Ваше имя (необязательно)',
+                              hintText: 'Например, Денис',
+                              prefixIcon: const Icon(Icons.person_outline),
+                              filled: true,
+                              fillColor: WoltColors.background,
+                              border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: _isPhoneValid
-                                ? () => _submit(isRegister: false)
-                                : null,
-                            child: const Text(
-                              'Войти',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                borderSide: BorderSide.none,
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          height: 48,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: WoltColors.primary,
-                              side: const BorderSide(color: WoltColors.primary),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                          const SizedBox(height: 24),
+                          SizedBox(
+                            height: 50,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: WoltColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
                               ),
-                            ),
-                            onPressed: _isPhoneValid
-                                ? () => _submit(isRegister: true)
-                                : null,
-                            child: const Text(
-                              'Зарегистрироваться',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
+                              onPressed: (_isPhoneValid && !_isSendingCode)
+                                  ? _requestCode
+                                  : null,
+                              child: Text(
+                                _isSendingCode
+                                    ? 'Отправляем код...'
+                                    : 'Получить код',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ] else ...[
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: _codeController,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            maxLength: 4,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 12,
+                            ),
+                            decoration: InputDecoration(
+                              counterText: '',
+                              labelText: 'Код из звонка или SMS',
+                              hintText: '••••',
+                              filled: true,
+                              fillColor: WoltColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            onChanged: (v) {
+                              if (v.length == 4) _verifyCode();
+                            },
+                          ),
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            height: 50,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: WoltColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed: _verifyCode,
+                              child: const Text(
+                                'Подтвердить и войти',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              TextButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _codeSent = false;
+                                    _codeController.clear();
+                                  });
+                                },
+                                child: const Text('Изменить номер'),
+                              ),
+                              TextButton(
+                                onPressed:
+                                    (_resendSeconds == 0 && !_isSendingCode)
+                                        ? _requestCode
+                                        : null,
+                                child: Text(
+                                  _resendSeconds > 0
+                                      ? 'Повторно через $_resendSeconds с'
+                                      : 'Отправить ещё раз',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),

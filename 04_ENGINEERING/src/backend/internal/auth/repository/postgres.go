@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/Iamdeny/dailyfit_holding/backend/internal/auth/domain"
 	"github.com/jackc/pgx/v5"
@@ -122,3 +124,77 @@ func (r *PostgresRepository) UpsertStaff(ctx context.Context, req domain.UpsertS
 	}
 	return &u, nil
 }
+
+func (r *PostgresRepository) SaveOTP(ctx context.Context, phone string, codeHash string, ttl time.Duration) error {
+	var canSend bool
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT COALESCE(EXTRACT(EPOCH FROM (NOW() - last_sent_at)) >= 60, true)
+		FROM auth_otp_codes
+		WHERE phone = $1
+		`,
+		phone,
+	).Scan(&canSend)
+	if err != nil && err != pgx.ErrNoRows {
+		return err
+	}
+	if err == nil && !canSend {
+		return fmt.Errorf("too many requests: wait 60 seconds before requesting a new code")
+	}
+
+	_, err = r.db.Exec(
+		ctx,
+		`
+		INSERT INTO auth_otp_codes (phone, code_hash, attempts, expires_at, last_sent_at)
+		VALUES ($1, $2, 0, NOW() + ($3 * INTERVAL '1 second'), NOW())
+		ON CONFLICT (phone) DO UPDATE SET
+			code_hash = EXCLUDED.code_hash,
+			attempts = 0,
+			expires_at = EXCLUDED.expires_at,
+			last_sent_at = NOW()
+		`,
+		phone,
+		codeHash,
+		int(ttl.Seconds()),
+	)
+	return err
+}
+
+func (r *PostgresRepository) VerifyAndConsumeOTP(ctx context.Context, phone string, codeHash string) (bool, error) {
+	var storedHash string
+	var attempts int
+	var expired bool
+
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT code_hash, attempts, (expires_at < NOW())
+		FROM auth_otp_codes
+		WHERE phone = $1
+		`,
+		phone,
+	).Scan(&storedHash, &attempts, &expired)
+	if err == pgx.ErrNoRows {
+		return false, fmt.Errorf("code not found or expired")
+	}
+	if err != nil {
+		return false, err
+	}
+	if expired {
+		_, _ = r.db.Exec(ctx, `DELETE FROM auth_otp_codes WHERE phone = $1`, phone)
+		return false, fmt.Errorf("code expired")
+	}
+	if attempts >= 5 {
+		_, _ = r.db.Exec(ctx, `DELETE FROM auth_otp_codes WHERE phone = $1`, phone)
+		return false, fmt.Errorf("too many failed attempts")
+	}
+	if storedHash != codeHash {
+		_, _ = r.db.Exec(ctx, `UPDATE auth_otp_codes SET attempts = attempts + 1 WHERE phone = $1`, phone)
+		return false, nil
+	}
+
+	_, _ = r.db.Exec(ctx, `DELETE FROM auth_otp_codes WHERE phone = $1`, phone)
+	return true, nil
+}
+

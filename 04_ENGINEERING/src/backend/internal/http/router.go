@@ -60,6 +60,9 @@ func NewRouter(
 
 	r.Post("/api/v1/auth/dev/login", authHandler.DevLogin)
 	r.Post("/api/v1/auth/dev/register", authHandler.DevRegister)
+	r.Post("/api/v1/auth/otp/request", authHandler.RequestOTP)
+	r.Post("/api/v1/auth/otp/verify", authHandler.VerifyOTP)
+
 
 	// ---------------------------------------------------------
 	// Public catalog & Payment Webhooks

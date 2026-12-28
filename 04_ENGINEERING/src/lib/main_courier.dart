@@ -37,8 +37,9 @@ class CourierLoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = CourierApi();
     return CourierAuthScreen(
-      onLogin: api.login,
-      onRegister: api.registerCandidate,
+      onRequestOtp: api.requestOtp,
+      onLogin: api.verifyOtp,
+      onRegister: api.registerCandidateWithOtp,
       onSuccessDestination: () => CourierDashboardScreen(api: api),
     );
   }

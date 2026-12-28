@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 //refactoring
 import 'core/theme/wolt_colors.dart';
@@ -43,10 +44,12 @@ class AdminLoginScreen extends StatefulWidget {
 
 class AdminLoginScreenState extends State<AdminLoginScreen> {
   final TextEditingController phoneCtrl =
-      TextEditingController(text: '+7 (999) 000-00-01');
+      TextEditingController(text: '+7 (914) 258-37-60');
+  final TextEditingController codeCtrl = TextEditingController();
   final AdminApi api = AdminApi();
   bool isLoading = false;
   bool isPhoneComplete = true;
+  bool codeSent = false;
   String? errorText;
 
   @override
@@ -67,6 +70,7 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
   void dispose() {
     phoneCtrl.removeListener(_onPhoneChanged);
     phoneCtrl.dispose();
+    codeCtrl.dispose();
     super.dispose();
   }
 
@@ -84,7 +88,24 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
       errorText = null;
     });
     try {
-      await api.login(cleanPhone);
+      if (!codeSent) {
+        final devCode = await api.requestOtp(cleanPhone);
+        if (!mounted) return;
+        setState(() {
+          codeSent = true;
+          if (devCode != null && devCode.isNotEmpty) {
+            codeCtrl.text = devCode;
+          }
+        });
+        return;
+      }
+
+      if (codeCtrl.text.trim().length < 4) {
+        setState(() => errorText = 'Введите 4-значный код подтверждения');
+        return;
+      }
+
+      await api.verifyOtp(cleanPhone, codeCtrl.text);
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
@@ -143,6 +164,31 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
                 controller: phoneCtrl,
                 labelText: 'Телефон администратора',
               ),
+              if (codeSent) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: codeCtrl,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 10),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    labelText: '4-значный код подтверждения',
+                    hintText: '••••',
+                    filled: true,
+                    fillColor: WoltColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ],
               if (errorText != null) ...[
                 const SizedBox(height: 12),
                 Text(errorText!,
@@ -167,8 +213,8 @@ class AdminLoginScreenState extends State<AdminLoginScreen> {
                           height: 22,
                           child: CircularProgressIndicator(
                               color: Colors.white, strokeWidth: 2))
-                      : const Text('Войти в админку',
-                          style: TextStyle(
+                      : Text(codeSent ? 'Подтвердить и войти' : 'Получить код',
+                          style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),

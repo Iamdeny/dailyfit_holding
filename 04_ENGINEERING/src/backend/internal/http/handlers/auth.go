@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 
 	authdomain "github.com/Iamdeny/dailyfit_holding/backend/internal/auth/domain"
@@ -58,6 +59,12 @@ func (h *AuthHandler) DevLogin(
 ) {
 	var request DevLoginRequest
 
+	if strings.ToLower(os.Getenv("DEV_AUTH_ENABLED")) != "true" {
+	http.Error(w, "dev auth is disabled in production; use /api/v1/auth/otp/request", http.StatusForbidden)
+	return
+}
+
+
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
@@ -106,6 +113,12 @@ func (h *AuthHandler) DevRegister(
 	r *http.Request,
 ) {
 	var request DevLoginRequest
+
+	if strings.ToLower(os.Getenv("DEV_AUTH_ENABLED")) != "true" {
+	http.Error(w, "dev auth is disabled in production; use /api/v1/auth/otp/request", http.StatusForbidden)
+	return
+}
+
 
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -189,4 +202,78 @@ func (h *AuthHandler) UpsertAdminUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, user)
+}
+
+func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone string `json:"phone"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	phone := normalizePhone(req.Phone)
+	if len(phone) != 11 {
+		writeError(w, http.StatusBadRequest, "введите корректный российский номер телефона")
+		return
+	}
+	devCode, channel, err := h.service.RequestOTP(r.Context(), phone)
+	if err != nil {
+		if strings.Contains(err.Error(), "too many requests") {
+			writeError(w, http.StatusTooManyRequests, "повторный запрос кода возможен через 60 секунд")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resp := map[string]any{
+		"status":  "sent",
+		"channel": channel,
+	}
+	if devCode != "" {
+		resp["dev_code"] = devCode
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone       string `json:"phone"`
+		Code        string `json:"code"`
+		Name        string `json:"name"`
+		DesiredRole string `json:"desired_role"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	phone := normalizePhone(req.Phone)
+	if len(phone) != 11 || strings.TrimSpace(req.Code) == "" {
+		writeError(w, http.StatusBadRequest, "телефон и 4-значный код обязательны")
+		return
+	}
+	token, user, isNew, err := h.service.VerifyOTP(r.Context(), phone, req.Code, strings.TrimSpace(req.Name), strings.TrimSpace(req.DesiredRole))
+	if err != nil {
+		msg := err.Error()
+		switch {
+		case strings.Contains(msg, "invalid code"):
+			writeError(w, http.StatusUnauthorized, "неверный код подтверждения")
+		case strings.Contains(msg, "expired"), strings.Contains(msg, "not found"), strings.Contains(msg, "attempts"):
+			writeError(w, http.StatusBadRequest, "код истёк или превышено число попыток — запросите новый")
+		case strings.Contains(msg, "user is inactive"):
+			writeError(w, http.StatusForbidden, "аккаунт ожидает активации администратором")
+		default:
+			writeError(w, http.StatusInternalServerError, msg)
+		}
+		return
+	}
+	statusCode := http.StatusOK
+	if isNew {
+		statusCode = http.StatusCreated
+	}
+	writeJSON(w, statusCode, map[string]any{
+		"access_token": token,
+		"user":         user,
+		"is_new":       isNew,
+	})
 }

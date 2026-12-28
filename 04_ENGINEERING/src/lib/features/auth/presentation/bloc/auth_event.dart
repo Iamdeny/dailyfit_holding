@@ -18,3 +18,8 @@ class SignOutRequested extends AuthEvent {}
 typedef AuthSignInRequested = SignInRequested;
 typedef AuthSignUpRequested = SignUpRequested;
 typedef AuthSignOutRequested = SignOutRequested;
+
+class AuthOtpRequested extends AuthEvent {
+  final String phone;
+  AuthOtpRequested(this.phone);
+}

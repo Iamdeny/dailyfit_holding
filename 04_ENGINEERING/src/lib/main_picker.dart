@@ -42,9 +42,11 @@ class PickerLoginScreen extends StatefulWidget {
 class _PickerLoginScreenState extends State<PickerLoginScreen> {
   final TextEditingController _phoneCtrl =
       TextEditingController(text: '+7 (999) 000-11-22');
+  final TextEditingController _codeCtrl = TextEditingController();
   final PickerApi _api = PickerApi();
   bool _isLoading = false;
   bool _isPhoneComplete = true;
+  bool _codeSent = false;
   String? _errorText;
 
   @override
@@ -65,6 +67,7 @@ class _PickerLoginScreenState extends State<PickerLoginScreen> {
   void dispose() {
     _phoneCtrl.removeListener(_onPhoneChanged);
     _phoneCtrl.dispose();
+    _codeCtrl.dispose();
     super.dispose();
   }
 
@@ -82,7 +85,24 @@ class _PickerLoginScreenState extends State<PickerLoginScreen> {
       _errorText = null;
     });
     try {
-      await _api.login(cleanPhone);
+      if (!_codeSent) {
+        final devCode = await _api.requestOtp(cleanPhone);
+        if (!mounted) return;
+        setState(() {
+          _codeSent = true;
+          if (devCode != null && devCode.isNotEmpty) {
+            _codeCtrl.text = devCode;
+          }
+        });
+        return;
+      }
+
+      if (_codeCtrl.text.trim().length < 4) {
+        setState(() => _errorText = 'Введите 4-значный код подтверждения');
+        return;
+      }
+
+      await _api.verifyOtp(cleanPhone, _codeCtrl.text);
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
@@ -142,6 +162,31 @@ class _PickerLoginScreenState extends State<PickerLoginScreen> {
                 controller: _phoneCtrl,
                 labelText: 'Телефон сотрудника',
               ),
+              if (_codeSent) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _codeCtrl,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 10),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    labelText: '4-значный код подтверждения',
+                    hintText: '••••',
+                    filled: true,
+                    fillColor: WoltColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ],
               if (_errorText != null) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -172,9 +217,9 @@ class _PickerLoginScreenState extends State<PickerLoginScreen> {
                             strokeWidth: 2,
                           ),
                         )
-                      : const Text(
-                          'Войти на смену',
-                          style: TextStyle(
+                      : Text(
+                          _codeSent ? 'Подтвердить и войти' : 'Получить код',
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),

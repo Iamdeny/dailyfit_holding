@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/wolt_colors.dart';
 import '../../core/widgets/ru_phone_field.dart';
 
 class CourierAuthScreen extends StatefulWidget {
-  final Future<void> Function(String phone) onLogin;
-  final Future<void> Function(String phone, String name) onRegister;
+  final Future<String?> Function(String phone) onRequestOtp;
+  final Future<void> Function(String phone, String code) onLogin;
+  final Future<void> Function(String phone, String code, String name)
+      onRegister;
   final Widget Function() onSuccessDestination;
 
   const CourierAuthScreen({
     super.key,
+    required this.onRequestOtp,
     required this.onLogin,
     required this.onRegister,
     required this.onSuccessDestination,
@@ -22,16 +26,19 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
   bool isRegisterMode = false;
   bool agreedToTerms = true;
   bool isLoading = false;
+  bool codeSent = false;
   String? errorMessage;
   String? successBanner;
 
   final phoneCtrl = TextEditingController(text: '7');
   final nameCtrl = TextEditingController();
+  final codeCtrl = TextEditingController();
 
   @override
   void dispose() {
     phoneCtrl.dispose();
     nameCtrl.dispose();
+    codeCtrl.dispose();
     super.dispose();
   }
 
@@ -77,17 +84,46 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
     });
 
     try {
+      // Шаг 1: запрос 4-значного OTP-кода
+      if (!codeSent) {
+        final devCode = await widget.onRequestOtp(cleanPhone);
+        if (!mounted) return;
+        setState(() {
+          isLoading = false;
+          codeSent = true;
+          if (devCode != null && devCode.isNotEmpty) {
+            codeCtrl.text = devCode;
+            successBanner = 'Тестовый режим: код $devCode подставлен';
+          } else {
+            successBanner = 'Код отправлен на ваш номер телефона';
+          }
+        });
+        return;
+      }
+
+      // Шаг 2: проверка 4-значного кода
+      final code = codeCtrl.text.trim();
+      if (code.length < 4) {
+        setState(() {
+          isLoading = false;
+          errorMessage = 'Введите 4-значный код подтверждения';
+        });
+        return;
+      }
+
       if (isRegisterMode) {
-        await widget.onRegister(cleanPhone, nameCtrl.text.trim());
+        await widget.onRegister(cleanPhone, code, nameCtrl.text.trim());
         if (!mounted) return;
         setState(() {
           isLoading = false;
           isRegisterMode = false;
+          codeSent = false;
+          codeCtrl.clear();
           successBanner =
               'Заявка зарегистрирована! Сообщите ваш номер управляющему даркстора для активации роли курьера, затем нажмите «Выйти на смену».';
         });
       } else {
-        await widget.onLogin(cleanPhone);
+        await widget.onLogin(cleanPhone, code);
         if (!mounted) return;
         Navigator.pushReplacement(
           context,
@@ -109,6 +145,8 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
       child: GestureDetector(
         onTap: () => setState(() {
           isRegisterMode = registerTab;
+          codeSent = false;
+          codeCtrl.clear();
           errorMessage = null;
           if (registerTab) successBanner = null;
         }),
@@ -305,6 +343,34 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
                           controller: phoneCtrl,
                           filled: true,
                         ),
+                        if (codeSent) ...[
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: codeCtrl,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            maxLength: 4,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 10,
+                            ),
+                            decoration: InputDecoration(
+                              counterText: '',
+                              labelText: '4-значный код подтверждения',
+                              hintText: '••••',
+                              filled: true,
+                              fillColor: WoltColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (isRegisterMode) ...[
                           const SizedBox(height: 12),
                           InkWell(
@@ -365,9 +431,11 @@ class CourierAuthScreenState extends State<CourierAuthScreen> {
                             child: Text(
                               isLoading
                                   ? 'Подождите...'
-                                  : isRegisterMode
-                                      ? 'Отправить заявку'
-                                      : 'Выйти на смену',
+                                  : !codeSent
+                                      ? 'Получить код'
+                                      : isRegisterMode
+                                          ? 'Подтвердить заявку'
+                                          : 'Подтвердить и выйти на смену',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,

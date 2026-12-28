@@ -118,20 +118,37 @@ class PickerApi {
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
-  Future<void> login(String phone) async {
+  Future<String?> requestOtp(String phone) async {
     final res = await http.post(
-      Uri.parse('$baseUrl/auth/dev/login'),
+      Uri.parse('$baseUrl/auth/otp/request'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'phone': phone}),
     );
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
     if (res.statusCode != 200) {
-      throw Exception('Ошибка входа (${res.statusCode}): ${res.body}');
+      throw Exception(
+          data['error'] ?? 'Ошибка отправки кода (${res.statusCode})');
     }
+    return data['dev_code']?.toString();
+  }
+
+  Future<void> verifyOtp(String phone, String code) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/otp/verify'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'phone': phone, 'code': code.trim()}),
+    );
     final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    if (res.statusCode != 200 && res.statusCode != 201) {
+      throw Exception(data['error'] ?? 'Ошибка входа (${res.statusCode})');
+    }
+    final user = data['user'] as Map<String, dynamic>?;
+    final role = user?['role']?.toString() ?? '';
+    if (role != 'picker' && role != 'admin') {
+      throw Exception('У пользователя роль "$role", требуется "picker"');
+    }
     token = data['access_token']?.toString();
     staffPhone = phone;
-
-    final user = data['user'] as Map<String, dynamic>?;
     if (user != null) {
       staffName = user['name']?.toString() ?? '';
       activeDarkStoreId = user['home_dark_store_id']?.toString() ?? '';
