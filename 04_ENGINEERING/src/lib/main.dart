@@ -8,6 +8,7 @@ import 'features/auth/presentation/pages/login_page.dart';
 import 'features/cart/presentation/bloc/cart_bloc.dart';
 import 'features/dark_store/presentation/bloc/dark_store_bloc.dart';
 import 'features/dark_store/presentation/bloc/dark_store_event.dart';
+import 'features/profile/presentation/bloc/profile_bloc.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +34,9 @@ class DailyFoodApp extends StatelessWidget {
         BlocProvider<DarkStoreBloc>.value(
           value: getIt<DarkStoreBloc>()..add(const ResolveDarkStoreRequested()),
         ),
+        BlocProvider<ProfileBloc>.value(
+          value: getIt<ProfileBloc>(),
+        )
       ],
       child: MaterialApp(
         title: 'DailyFood',

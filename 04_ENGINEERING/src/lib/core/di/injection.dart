@@ -18,6 +18,8 @@ import '../../features/orders/presentation/bloc/order_bloc.dart';
 import '../services/live_tracking_service.dart';
 import '../services/location_service.dart';
 import '../../features/dark_store/presentation/bloc/dark_store_state.dart';
+import '../../features/orders/data/datasources/order_remote_data_source.dart';
+import '../../features/profile/presentation/bloc/profile_bloc.dart';
 
 final getIt = GetIt.instance;
 
@@ -120,6 +122,18 @@ Future<void> initDependencies() async {
     () => DarkStoreBloc(
       locationService: getIt<LocationService>(),
       repository: getIt<DarkStoreRepository>(),
+    ),
+    dispose: (bloc) => bloc.close(),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Profile
+  // ---------------------------------------------------------------------------
+  getIt.registerLazySingleton<ProfileBloc>(
+    () => ProfileBloc(
+      ordersDataSource: OrderRemoteDataSource(getIt<Dio>()),
+      catalogRepository: getIt<CatalogRepository>(),
+      cartBloc: getIt<CartBloc>(),
     ),
     dispose: (bloc) => bloc.close(),
   );
