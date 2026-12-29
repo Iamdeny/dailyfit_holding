@@ -24,7 +24,7 @@ class SeverokatSubTile {
     required this.accentColor,
   });
 
-  String get imageUrl => 'https://severokat.ru';
+  String get imageUrl => 'https://severokat.ru' + '/uploads/tiles/' + tileSlug + '.jpg';
 }
 
 class SeverokatSection {
