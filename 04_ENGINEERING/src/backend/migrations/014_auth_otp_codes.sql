@@ -1,4 +1,3 @@
-@'
 CREATE TABLE IF NOT EXISTS auth_otp_codes (
     phone TEXT PRIMARY KEY,
     code_hash TEXT NOT NULL,
@@ -8,4 +7,3 @@ CREATE TABLE IF NOT EXISTS auth_otp_codes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_auth_otp_codes_expires_at ON auth_otp_codes (expires_at);
-'@ | Set-Content -Path backend\migrations\014_auth_otp_codes.sql -Encoding UTF8
