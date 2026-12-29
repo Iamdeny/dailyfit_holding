@@ -426,11 +426,13 @@ func (s *OrderService) buildReceiptItems(ctx context.Context, order *domain.Orde
 func (s *OrderService) HandleTBankWebhook(ctx context.Context, orderID, paymentID, bankStatus string) error {
 	switch bankStatus {
 	case "AUTHORIZED":
-		// Средства заморожены на карте покупателя -> переводим оплату в authorized и подтверждаем заказ для сборщика
 		if _, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "authorized"); err != nil {
 			return err
 		}
 		_, err := s.ChangeStatus(ctx, orderID, domain.OrderStatusConfirmed, "tbank_webhook", domain.ActorRoleAdmin)
+		if err != nil && strings.Contains(err.Error(), "already in status") {
+			return nil
+		}
 		return err
 	case "CONFIRMED":
 		_, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "captured")
@@ -440,6 +442,9 @@ func (s *OrderService) HandleTBankWebhook(ctx context.Context, orderID, paymentI
 			return err
 		}
 		_, err := s.CancelOrder(ctx, orderID, "tbank_webhook", domain.ActorRoleAdmin)
+		if err != nil && strings.Contains(err.Error(), "already in status") {
+			return nil
+		}
 		return err
 	case "CANCELED", "PARTIAL_REFUNDED", "REFUNDED":
 		_, err := s.repo.UpdateOrderPaymentStatus(ctx, orderID, "refunded")
@@ -448,6 +453,3 @@ func (s *OrderService) HandleTBankWebhook(ctx context.Context, orderID, paymentI
 	return nil
 }
 
-func (s *OrderService) CleanupExpiredUnpaidOrders(ctx context.Context, olderThanMinutes int) (int, error) {
-	return s.repo.CancelExpiredUnpaidOrders(ctx, olderThanMinutes)
-}
