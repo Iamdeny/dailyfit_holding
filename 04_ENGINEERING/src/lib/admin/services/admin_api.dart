@@ -244,7 +244,12 @@ class AdminApi {
   Future<Map<String, String>> fetchPublicCatalogNames() async {
     final map = <String, String>{};
     try {
-      final res = await http.get(Uri.parse('$baseUrl/catalog'));
+      final stores = await fetchDarkStores();
+if (stores.isEmpty) return map;
+final res = await http.get(
+Uri.parse('$baseUrl/admin/products?dark_store_id=${stores.first.id}'),
+headers: _headers,
+);
       if (res.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         final List list = decoded is List
