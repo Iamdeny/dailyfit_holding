@@ -41,7 +41,7 @@ func (r *PostgresRepository) GetProducts(
 		WHERE p.is_active = TRUE
 			AND (i.snoozed_until IS NULL OR i.snoozed_until <= NOW())
 			AND ($2 = '' OR c.name = $2)
-		ORDER BY p.created_at;
+		ORDER BY COALESCE(c.sort_order, 100) ASC, p.name ASC;
 	`
 
 	rows, err := r.db.Query(ctx, query, darkStoreID, category)
