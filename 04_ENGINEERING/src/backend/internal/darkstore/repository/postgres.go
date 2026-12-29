@@ -109,8 +109,7 @@ func (r *PostgresRepository) FindNearestAny(ctx context.Context, latitude, longi
 			ds.free_delivery_threshold
 		FROM dark_stores ds
 		CROSS JOIN user_point up
-		WHERE ds.is_active = TRUE
-			AND ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
+		WHERE ST_DWithin(ds.location, up.point, ds.delivery_radius_m)
 		ORDER BY ds.location <-> up.point
 		LIMIT 1;
 	`

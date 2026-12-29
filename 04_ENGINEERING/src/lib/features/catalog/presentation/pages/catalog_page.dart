@@ -201,11 +201,14 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                           return const CatalogShimmer();
                         }
 
-                        if (state is CatalogError) {
-                          final dsState = context.watch<DarkStoreBloc>().state;
+                        final dsState = context.watch<DarkStoreBloc>().state;
+                        if (state is CatalogError ||
+                            dsState is DarkStoreError) {
+                          final catErr =
+                              state is CatalogError ? state.message : '';
                           final raw = dsState is DarkStoreError
-                              ? '${dsState.message} ${state.message}'
-                              : state.message;
+                              ? '${dsState.message} $catErr'
+                              : catErr;
                           String title = 'Даркстор временно недоступен';
                           String subtitle =
                               'Сейчас мы не можем принять заказ по этому адресу. Попробуйте обновить страницу позже.';
@@ -214,7 +217,7 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                           if (raw.contains('паузе')) {
                             title = 'Приём заказов временно на паузе';
                             subtitle =
-                                'Склад временно приостановил приём заказов из-за высокой нагрузки. Попробуйте через несколько минут.';
+                                'Склад временно приостановил приём заказов. Как только приём возобновится, витрина обновится автоматически.';
                             icon = Icons.pause_circle_outline;
                           } else if (raw.contains('закрыт')) {
                             title = 'Даркстор временно закрыт';
@@ -228,14 +231,11 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                                 'К сожалению, этот адрес пока за пределами радиуса доставки наших дарксторов. Выберите другой адрес в шапке выше.';
                             icon = Icons.location_off_outlined;
                           }
-
                           return RefreshIndicator(
                             onRefresh: () async {
+                              context.read().add(LoadCatalogRequested());
                               context
-                                  .read<CatalogBloc>()
-                                  .add(LoadCatalogRequested());
-                              context
-                                  .read<DarkStoreBloc>()
+                                  .read()
                                   .add(const ResolveDarkStoreRequested());
                             },
                             child: ListView(
@@ -301,9 +301,9 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                                           ),
                                           onPressed: () {
                                             context
-                                                .read<CatalogBloc>()
+                                                .read()
                                                 .add(LoadCatalogRequested());
-                                            context.read<DarkStoreBloc>().add(
+                                            context.read().add(
                                                 const ResolveDarkStoreRequested());
                                           },
                                           icon: const Icon(Icons.refresh,
@@ -323,29 +323,23 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                             ),
                           );
                         }
-
                         if (state is CatalogLoaded) {
                           final res = Responsive(context);
                           final pad = res.padding(16.0);
-
                           final filteredItems = state.items.where((item) {
                             return _selectedCat == 'Все' ||
                                 item.category.trim() == _selectedCat;
                           }).toList();
-
                           final hitItems = state.items
                               .where((i) =>
                                   i.isAvailable && i.availableQuantity > 0)
                               .take(6)
                               .toList();
-
                           return RefreshIndicator(
                             onRefresh: () async {
+                              context.read().add(LoadCatalogRequested());
                               context
-                                  .read<CatalogBloc>()
-                                  .add(LoadCatalogRequested());
-                              context
-                                  .read<DarkStoreBloc>()
+                                  .read()
                                   .add(const ResolveDarkStoreRequested());
                             },
                             child: CustomScrollView(
@@ -492,13 +486,14 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                     if (_bottomTab == 0)
                       BlocBuilder<CatalogBloc, CatalogState>(
                         builder: (context, catState) {
-                          if (catState is CatalogError) {
+                          final dsState = context.watch().state;
+                          if (catState is CatalogError ||
+                              dsState is DarkStoreError) {
                             return const SizedBox.shrink();
                           }
                           return const StickyCartBar();
                         },
                       ),
-// Парящая навигационная пилюля 1-в-1 как на скриншоте Wolt
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
                       child: Row(
@@ -517,7 +512,6 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                             },
                           ),
                           const SizedBox(width: 10),
-// Центральная овальная плашка «Поиск» как у Wolt
                           Expanded(
                             child: Material(
                               color: WoltColors.surface,
