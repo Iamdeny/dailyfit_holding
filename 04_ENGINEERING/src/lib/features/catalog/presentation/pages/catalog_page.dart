@@ -232,7 +232,9 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                           }
                           return RefreshIndicator(
                             onRefresh: () async {
-                              context.read().add(LoadCatalogRequested());
+                              context
+                                  .read<CatalogBloc>()
+                                  .add(LoadCatalogRequested());
                               context
                                   .read()
                                   .add(const ResolveDarkStoreRequested());
@@ -300,9 +302,9 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                                           ),
                                           onPressed: () {
                                             context
-                                                .read()
+                                                .read<CatalogBloc>()
                                                 .add(LoadCatalogRequested());
-                                            context.read().add(
+                                            context.read<DarkStoreBloc>().add(
                                                 const ResolveDarkStoreRequested());
                                           },
                                           icon: const Icon(Icons.refresh,
@@ -327,7 +329,9 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                           final pad = res.padding(16.0);
                           return RefreshIndicator(
                             onRefresh: () async {
-                              context.read().add(LoadCatalogRequested());
+                              context
+                                  .read<CatalogBloc>()
+                                  .add(LoadCatalogRequested());
                               context
                                   .read()
                                   .add(const ResolveDarkStoreRequested());
@@ -366,7 +370,7 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                     if (_bottomTab == 0)
                       BlocBuilder<CatalogBloc, CatalogState>(
                         builder: (context, catState) {
-                          final dsState = context.watch().state;
+                          final dsState = context.watch<DarkStoreBloc>().state;
                           if (catState is CatalogError ||
                               dsState is DarkStoreError) {
                             return const SizedBox.shrink();
