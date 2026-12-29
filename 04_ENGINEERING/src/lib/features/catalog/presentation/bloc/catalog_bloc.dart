@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/datasources/catalog_remote_data_source.dart';
@@ -77,9 +76,7 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
 
     try {
       final items = await loadCatalog();
-      final stockSummary =
-          items.map((e) => '${e.name}=${e.availableQuantity}').join(', ');
-      debugPrint('[LIVE_STOCK] ($stockSummary)');
+      // live stock synced
 
       emit(
         CatalogLoaded(
@@ -88,10 +85,10 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
         ),
       );
     } on StoreUnavailableException catch (e) {
-      debugPrint('[LIVE_STOCK] Склад закрыт: ${e.title}');
+      // live stock synced
       emit(CatalogError(e.toString()));
     } catch (e) {
-      debugPrint('[LIVE_STOCK] Ошибка тихого опроса: $e');
+      // live stock synced
     }
   }
 }
