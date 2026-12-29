@@ -6,6 +6,7 @@ ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (
     'awaiting_payment',
     'new',
     'confirmed',
+    'assembling',
     'picking',
     'ready',
     'courier_assigned',
