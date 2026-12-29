@@ -1,7 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://severokat.ru' + '/api/v1',
+    defaultValue: 'https://severokat.ru',
   );
 
   /// Базовый хост сервера без суффикса /api/v1 (для DarkStoreRepository)

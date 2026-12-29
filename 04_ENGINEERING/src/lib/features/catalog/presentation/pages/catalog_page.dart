@@ -19,9 +19,9 @@ import '../bloc/catalog_event.dart';
 import '../bloc/catalog_state.dart';
 import '../widgets/active_order_banner.dart';
 import '../widgets/catalog_shimmer.dart';
+import '../widgets/severokat_showcase.dart';
 import '../widgets/smart_header.dart';
 import '../widgets/sticky_cart_bar.dart';
-import '../widgets/wolt_market_widgets.dart';
 import '../widgets/wolt_search_sheet.dart';
 
 class CatalogPage extends StatefulWidget {
@@ -32,7 +32,6 @@ class CatalogPage extends StatefulWidget {
 }
 
 class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
-  String _selectedCat = 'Все';
   int _bottomTab = 0; // 0 - Главная, 2 - Профиль
   bool _isSearchOpen = false;
   CatalogBloc? _catalogBloc;
@@ -326,15 +325,6 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                         if (state is CatalogLoaded) {
                           final res = Responsive(context);
                           final pad = res.padding(16.0);
-                          final filteredItems = state.items.where((item) {
-                            return _selectedCat == 'Все' ||
-                                item.category.trim() == _selectedCat;
-                          }).toList();
-                          final hitItems = state.items
-                              .where((i) =>
-                                  i.isAvailable && i.availableQuantity > 0)
-                              .take(6)
-                              .toList();
                           return RefreshIndicator(
                             onRefresh: () async {
                               context.read().add(LoadCatalogRequested());
@@ -348,129 +338,19 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
                                 SliverPadding(
                                   padding:
                                       EdgeInsets.fromLTRB(pad, pad, pad, 0),
-                                  sliver: SliverToBoxAdapter(
+                                  sliver: const SliverToBoxAdapter(
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        const SmartHeader(),
-                                        const Text(
-                                          'Продукты',
-                                          style: TextStyle(
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.5,
-                                            color: WoltColors.textMain,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        const ActiveOrderBanner(),
-                                        WoltCategoryPills(
-                                          allItems: state.items,
-                                          selectedCategory: _selectedCat,
-                                          onSelect: (cat) => setState(
-                                              () => _selectedCat = cat),
-                                        ),
-                                        if (_selectedCat == 'Все' &&
-                                            hitItems.length >= 2) ...[
-                                          const Text(
-                                            'Хиты даркстора',
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.bold,
-                                              color: WoltColors.textMain,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          SizedBox(
-                                            height: 224,
-                                            child: ListView.separated(
-                                              scrollDirection: Axis.horizontal,
-                                              itemCount: hitItems.length,
-                                              separatorBuilder: (ctx, idx) =>
-                                                  const SizedBox(width: 10),
-                                              itemBuilder: (ctx, idx) =>
-                                                  SizedBox(
-                                                width: 156,
-                                                child: WoltProductCard(
-                                                  item: hitItems[idx],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 18),
-                                        ],
+                                        SmartHeader(),
+                                        SizedBox(height: 8),
+                                        ActiveOrderBanner(),
                                       ],
                                     ),
                                   ),
                                 ),
-                                SliverPadding(
-                                  padding: EdgeInsets.fromLTRB(pad, 4, pad, 10),
-                                  sliver: SliverToBoxAdapter(
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          _selectedCat == 'Все'
-                                              ? 'Весь ассортимент'
-                                              : _selectedCat,
-                                          style: const TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
-                                            color: WoltColors.textMain,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (filteredItems.isEmpty)
-                                  SliverPadding(
-                                    padding:
-                                        EdgeInsets.fromLTRB(pad, pad, pad, 120),
-                                    sliver: SliverToBoxAdapter(
-                                      child: Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.all(32),
-                                        decoration: BoxDecoration(
-                                          color: WoltColors.surface,
-                                          borderRadius:
-                                              BorderRadius.circular(18),
-                                          border: Border.all(
-                                              color: WoltColors.border),
-                                        ),
-                                        child: const Center(
-                                          child: Text(
-                                            'В этом отделе пока нет товаров',
-                                            style: TextStyle(
-                                              color: WoltColors.textSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  SliverPadding(
-                                    padding:
-                                        EdgeInsets.fromLTRB(pad, 8, pad, 140),
-                                    sliver: SliverGrid(
-                                      gridDelegate:
-                                          SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: res.gridCrossAxisCount,
-                                        childAspectRatio: 0.72,
-                                        crossAxisSpacing: res.padding(12),
-                                        mainAxisSpacing: res.padding(12),
-                                      ),
-                                      delegate: SliverChildBuilderDelegate(
-                                        (context, index) => WoltProductCard(
-                                          item: filteredItems[index],
-                                        ),
-                                        childCount: filteredItems.length,
-                                      ),
-                                    ),
-                                  ),
+                                SeverokatShowcaseSliver(allItems: state.items),
                               ],
                             ),
                           );
